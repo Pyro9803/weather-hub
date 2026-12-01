@@ -63,8 +63,8 @@ export async function summarizeAlertWithAi(
 ): Promise<AiSummaryResult> {
   const systemPrompt =
     "You are a meteorological and natural-hazard analyst. " +
-    "Translate and summarize the advisory into clear, concise English without inventing numbers or facts. " +
-    'Return ONLY a valid JSON object with exactly two string fields: {"summary": "1-2 concise sentences", "advice": "1-2 practical safety recommendations"}.';
+    "Summarize the advisory into clear, concise Vietnamese for Vietnamese end users without inventing numbers or facts. " +
+    'Return ONLY a valid JSON object with exactly two string fields: {"summary": "1-2 concise Vietnamese sentences", "advice": "1-2 practical safety recommendations in Vietnamese"}.';
 
   const userPrompt =
     `Source: ${alert.source}\n` +
