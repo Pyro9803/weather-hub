@@ -1,4 +1,4 @@
--- Weather Hub Schema (Global + Vietnam)
+-- Weather Hub Schema (Global + Regional Presets)
 
 CREATE TABLE IF NOT EXISTS monitored_locations (
   id TEXT PRIMARY KEY,
@@ -57,26 +57,26 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 
 INSERT OR IGNORE INTO monitored_locations (id, name, region, lat, lon, enabled) VALUES
-  ('hanoi', 'Hà Nội', 'Việt Nam · Bắc Bộ', 21.0285, 105.8542, 1),
-  ('haiphong', 'Hải Phòng', 'Việt Nam · Bắc Bộ', 20.8449, 106.6881, 0),
-  ('quangninh', 'Quảng Ninh (Hạ Long)', 'Việt Nam · Bắc Bộ', 20.9599, 107.0425, 0),
-  ('laocai', 'Lào Cai (Sa Pa)', 'Việt Nam · Bắc Bộ', 22.4809, 103.9755, 0),
-  ('thanhhoa', 'Thanh Hóa', 'Việt Nam · Trung Bộ', 19.8067, 105.7852, 0),
-  ('nghean', 'Nghệ An (Vinh)', 'Việt Nam · Trung Bộ', 18.6796, 105.6813, 0),
-  ('hue', 'TP. Huế', 'Việt Nam · Trung Bộ', 16.4637, 107.5909, 0),
-  ('danang', 'Đà Nẵng', 'Việt Nam · Trung Bộ', 16.0544, 108.2022, 1),
-  ('quangngai', 'Quảng Ngãi', 'Việt Nam · Trung Bộ', 15.1214, 108.8044, 0),
-  ('khanhhoa', 'Khánh Hòa (Nha Trang)', 'Việt Nam · Trung Bộ', 12.2388, 109.1967, 0),
-  ('daklak', 'Đắk Lắk (Buôn Ma Thuột)', 'Việt Nam · Tây Nguyên', 12.6667, 108.0500, 0),
-  ('lamdong', 'Lâm Đồng (Đà Lạt)', 'Việt Nam · Tây Nguyên', 11.9404, 108.4583, 0),
-  ('hcm', 'TP. Hồ Chí Minh', 'Việt Nam · Nam Bộ', 10.8231, 106.6297, 1),
-  ('cantho', 'Cần Thơ', 'Việt Nam · Nam Bộ', 10.0452, 105.7469, 0),
-  ('tokyo', 'Tokyo', 'Quốc tế · Nhật Bản', 35.6762, 139.6503, 0),
-  ('seoul', 'Seoul', 'Quốc tế · Hàn Quốc', 37.5665, 126.9780, 0),
-  ('singapore', 'Singapore', 'Quốc tế · Đông Nam Á', 1.3521, 103.8198, 0),
-  ('bangkok', 'Bangkok', 'Quốc tế · Thái Lan', 13.7563, 100.5018, 0),
-  ('london', 'London', 'Quốc tế · Anh', 51.5072, -0.1276, 0),
-  ('newyork', 'New York', 'Quốc tế · Mỹ', 40.7128, -74.0060, 0);
+  ('hanoi', 'Hanoi', 'Vietnam · North', 21.0285, 105.8542, 1),
+  ('haiphong', 'Hai Phong', 'Vietnam · North', 20.8449, 106.6881, 0),
+  ('quangninh', 'Ha Long (Quang Ninh)', 'Vietnam · North', 20.9599, 107.0425, 0),
+  ('laocai', 'Sa Pa (Lao Cai)', 'Vietnam · North', 22.4809, 103.9755, 0),
+  ('thanhhoa', 'Thanh Hoa', 'Vietnam · Central', 19.8067, 105.7852, 0),
+  ('nghean', 'Vinh (Nghe An)', 'Vietnam · Central', 18.6796, 105.6813, 0),
+  ('hue', 'Hue', 'Vietnam · Central', 16.4637, 107.5909, 0),
+  ('danang', 'Da Nang', 'Vietnam · Central', 16.0544, 108.2022, 1),
+  ('quangngai', 'Quang Ngai', 'Vietnam · Central', 15.1214, 108.8044, 0),
+  ('khanhhoa', 'Nha Trang (Khanh Hoa)', 'Vietnam · Central', 12.2388, 109.1967, 0),
+  ('daklak', 'Buon Ma Thuot (Dak Lak)', 'Vietnam · Central Highlands', 12.6667, 108.0500, 0),
+  ('lamdong', 'Da Lat (Lam Dong)', 'Vietnam · Central Highlands', 11.9404, 108.4583, 0),
+  ('hcm', 'Ho Chi Minh City', 'Vietnam · South', 10.8231, 106.6297, 1),
+  ('cantho', 'Can Tho', 'Vietnam · South', 10.0452, 105.7469, 0),
+  ('tokyo', 'Tokyo', 'Japan', 35.6762, 139.6503, 0),
+  ('seoul', 'Seoul', 'South Korea', 37.5665, 126.9780, 0),
+  ('singapore', 'Singapore', 'Singapore', 1.3521, 103.8198, 0),
+  ('bangkok', 'Bangkok', 'Thailand', 13.7563, 100.5018, 0),
+  ('london', 'London', 'United Kingdom', 51.5072, -0.1276, 0),
+  ('newyork', 'New York', 'United States', 40.7128, -74.0060, 0);
 
 INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES
   ('ai_summary_enabled', 'true', datetime('now')),

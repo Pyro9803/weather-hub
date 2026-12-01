@@ -10,30 +10,32 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 export function decodeWmoCode(code: number): string {
   const map: Record<number, string> = {
-    0: "Trời quang",
-    1: "Ít mây",
-    2: "Có mây",
-    3: "Nhiều mây",
-    45: "Sương mù",
-    48: "Sương mù dày",
-    51: "Mưa phùn nhẹ",
-    53: "Mưa phùn vừa",
-    55: "Mưa phùn dày",
-    61: "Mưa nhẹ",
-    63: "Mưa vừa",
-    65: "Mưa to",
-    71: "Tuyết nhẹ",
-    80: "Mưa rào nhẹ",
-    81: "Mưa rào vừa",
-    82: "Mưa rào rất to",
-    95: "Dông kèm mưa",
-    96: "Dông kèm mưa đá nhẹ",
-    99: "Dông mạnh kèm mưa đá",
+    0: "Clear sky",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Fog",
+    48: "Depositing rime fog",
+    51: "Light drizzle",
+    53: "Moderate drizzle",
+    55: "Dense drizzle",
+    61: "Slight rain",
+    63: "Moderate rain",
+    65: "Heavy rain",
+    71: "Slight snow",
+    73: "Moderate snow",
+    75: "Heavy snow",
+    80: "Slight rain showers",
+    81: "Moderate rain showers",
+    82: "Violent rain showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with slight hail",
+    99: "Thunderstorm with heavy hail",
   };
-  return map[code] ?? `Mã thời tiết ${code}`;
+  return map[code] ?? `Weather code ${code}`;
 }
 
-function classifyVietnameseHeadline(text: string): {
+function classifyNchmfHeadline(text: string): {
   category: AlertCategory;
   severity: AlertSeverity;
 } {
@@ -68,36 +70,39 @@ function classifyVietnameseHeadline(text: string): {
   return { category: "OTHER", severity: "INFO" };
 }
 
-function extractRegionHint(title: string): string {
-  const regions = [
-    "Bắc Bộ",
-    "Trung Bộ",
-    "Nam Bộ",
-    "Tây Nguyên",
-    "Biển Đông",
-    "Hà Nội",
-    "Hải Phòng",
-    "Quảng Ninh",
-    "Thanh Hóa",
-    "Nghệ An",
-    "Hà Tĩnh",
-    "Quảng Trị",
-    "Huế",
-    "Đà Nẵng",
-    "Quảng Ngãi",
-    "Gia Lai",
-    "Đắk Lắk",
-    "Khánh Hòa",
-    "Lâm Đồng",
-    "TP. Hồ Chí Minh",
-    "Cần Thơ",
-    "Cà Mau",
+function extractVietnamRegionHint(title: string): string {
+  const regionMap: Array<[string, string]> = [
+    ["bắc bộ", "Northern Vietnam"],
+    ["trung bộ", "Central Vietnam"],
+    ["nam bộ", "Southern Vietnam"],
+    ["tây nguyên", "Central Highlands, Vietnam"],
+    ["biển đông", "South China Sea"],
+    ["hà nội", "Hanoi, Vietnam"],
+    ["hải phòng", "Hai Phong, Vietnam"],
+    ["quảng ninh", "Quang Ninh, Vietnam"],
+    ["thanh hóa", "Thanh Hoa, Vietnam"],
+    ["nghệ an", "Nghe An, Vietnam"],
+    ["hà tĩnh", "Ha Tinh, Vietnam"],
+    ["quảng trị", "Quang Tri, Vietnam"],
+    ["huế", "Hue, Vietnam"],
+    ["đà nẵng", "Da Nang, Vietnam"],
+    ["quảng ngãi", "Quang Ngai, Vietnam"],
+    ["gia lai", "Gia Lai, Vietnam"],
+    ["đắk lắk", "Dak Lak, Vietnam"],
+    ["khánh hòa", "Khanh Hoa, Vietnam"],
+    ["lâm đồng", "Lam Dong, Vietnam"],
+    ["hồ chí minh", "Ho Chi Minh City, Vietnam"],
+    ["cần thơ", "Can Tho, Vietnam"],
+    ["cà mau", "Ca Mau, Vietnam"],
   ];
-  const matched = regions.filter((r) => title.toLowerCase().includes(r.toLowerCase()));
-  return matched.length > 0 ? matched.slice(0, 3).join(", ") : "Việt Nam";
+  const lower = title.toLowerCase();
+  const matched = regionMap
+    .filter(([pattern]) => lower.includes(pattern))
+    .map(([, label]) => label);
+  return matched.length > 0 ? matched.slice(0, 3).join(", ") : "Vietnam";
 }
 
-function isDisasterHeadline(href: string, title: string): boolean {
+function isNchmfHazardHeadline(href: string, title: string): boolean {
   const hay = `${href} ${title}`.toLowerCase();
   const keywords = [
     "canh-bao",
@@ -126,8 +131,8 @@ function isDisasterHeadline(href: string, title: string): boolean {
 }
 
 /**
- * Fetches official warnings from NCHMF (nchmf.gov.vn/kttv/) using streaming HTMLRewriter
- * so we never buffer the entire HTML page into memory.
+ * Fetches official advisories from Vietnam's NCHMF (nchmf.gov.vn/kttv/)
+ * using streaming HTMLRewriter so the full HTML response is never buffered in memory.
  */
 export async function fetchNchmfAlerts(): Promise<AlertCandidate[]> {
   const url = "https://www.nchmf.gov.vn/kttv/";
@@ -165,7 +170,7 @@ export async function fetchNchmfAlerts(): Promise<AlertCandidate[]> {
           const cleanTitle = currentText.replace(/\s+/g, " ").trim();
           const postIdMatch = currentHref.match(/post(\d+)\.html/i);
           const key = postIdMatch ? postIdMatch[1] : currentHref;
-          if (cleanTitle.length >= 12 && isDisasterHeadline(currentHref, cleanTitle)) {
+          if (cleanTitle.length >= 12 && isNchmfHazardHeadline(currentHref, cleanTitle)) {
             if (!collected.has(key)) {
               collected.set(key, { href: currentHref, title: cleanTitle });
             }
@@ -182,7 +187,6 @@ export async function fetchNchmfAlerts(): Promise<AlertCandidate[]> {
     },
   });
 
-  // Consume the transformed stream without buffering the full body in memory
   const transformed = rewriter.transform(response);
   if (transformed.body) {
     const reader = transformed.body.getReader();
@@ -195,21 +199,21 @@ export async function fetchNchmfAlerts(): Promise<AlertCandidate[]> {
   const now = new Date().toISOString();
   const alerts: AlertCandidate[] = [];
   for (const [postId, item] of collected.entries()) {
-    const { category, severity } = classifyVietnameseHeadline(item.title);
+    const { category, severity } = classifyNchmfHeadline(item.title);
     alerts.push({
       id: `nchmf:${postId}`,
       source: "NCHMF",
       category,
       severity,
       title: item.title,
-      region_or_location: extractRegionHint(item.title),
-      raw_summary: `Bản tin chính thức từ Trung tâm Dự báo KTTV Quốc gia (NCHMF): ${item.title}`,
+      region_or_location: extractVietnamRegionHint(item.title),
+      raw_summary: `Official bulletin from Vietnam National Center for Hydro-Meteorological Forecasting (NCHMF): ${item.title}`,
       source_url: item.href,
       lat: null,
       lon: null,
       detected_at: now,
     });
-    if (alerts.length >= 12) break;
+    if (alerts.length >= 10) break;
   }
 
   return alerts;
@@ -223,7 +227,6 @@ interface GdacsFeature {
     episodeid?: number;
     name?: string;
     description?: string;
-    htmldescription?: string;
     alertlevel?: string;
     fromdate?: string;
     todate?: string;
@@ -233,25 +236,24 @@ interface GdacsFeature {
 }
 
 /**
- * Fetches UN/EC GDACS natural disaster alerts for Vietnam (Cyclones, Floods, Earthquakes, etc.)
+ * Fetches recent global (Orange/Red) and regional (Vietnam) disaster events from GDACS.
  */
 export async function fetchGdacsAlerts(): Promise<AlertCandidate[]> {
-  const url =
-    "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;WF;DR&alertlevel=Green;Orange;Red&country=Vietnam";
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  const urls = [
+    "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;WF;DR&alertlevel=Orange;Red",
+    "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;WF;DR&alertlevel=Green;Orange;Red&country=Vietnam",
+  ];
 
-  if (response.status === 204) return [];
-  if (!response.ok) {
-    throw new Error(`GDACS returned HTTP ${response.status}`);
-  }
+  const responses = await Promise.allSettled(
+    urls.map((u) =>
+      fetch(u, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }),
+    ),
+  );
 
-  const data = (await response.json()) as { features?: GdacsFeature[] };
-  const features = data.features ?? [];
-  const cutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000; // last 14 days
-
+  const cutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
   const typeMap: Record<string, AlertCategory> = {
     TC: "STORM",
     FL: "FLOOD",
@@ -259,47 +261,59 @@ export async function fetchGdacsAlerts(): Promise<AlertCandidate[]> {
     DR: "EXTREME_HEAT",
     WF: "OTHER",
   };
-
   const levelMap: Record<string, AlertSeverity> = {
     Red: "CRITICAL",
     Orange: "HIGH",
     Green: "MODERATE",
   };
 
+  const seen = new Set<string>();
   const alerts: AlertCandidate[] = [];
-  for (const feature of features) {
-    const p = feature.properties;
-    if (!p?.eventid || !p.eventtype) continue;
 
-    const latestDateStr = p.todate ?? p.fromdate;
-    if (latestDateStr) {
-      const ts = Date.parse(latestDateStr);
-      if (!Number.isNaN(ts) && ts < cutoffMs) continue;
+  for (const settled of responses) {
+    if (settled.status !== "fulfilled") continue;
+    const res = settled.value;
+    if (res.status === 204 || !res.ok) continue;
+
+    const data = (await res.json()) as { features?: GdacsFeature[] };
+    for (const feature of data.features ?? []) {
+      const p = feature.properties;
+      if (!p?.eventid || !p.eventtype) continue;
+
+      const latestDateStr = p.todate ?? p.fromdate;
+      if (latestDateStr) {
+        const ts = Date.parse(latestDateStr);
+        if (!Number.isNaN(ts) && ts < cutoffMs) continue;
+      }
+
+      const id = `gdacs:${p.eventtype}:${p.eventid}:${p.episodeid ?? 1}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+
+      const coords = feature.geometry?.coordinates;
+      const level = p.alertlevel ?? "Green";
+      const category = typeMap[p.eventtype] ?? "OTHER";
+      const severity = levelMap[level] ?? "MODERATE";
+
+      alerts.push({
+        id,
+        source: "GDACS",
+        category,
+        severity,
+        title: `[GDACS ${level}] ${p.name ?? p.description ?? `${p.eventtype} #${p.eventid}`}`,
+        region_or_location: p.country || "Global",
+        raw_summary: `${p.description ?? p.name ?? ""} (${p.fromdate ?? "N/A"} to ${p.todate ?? "N/A"}). GDACS alert level: ${level}.`,
+        source_url:
+          p.url?.report ??
+          `https://www.gdacs.org/report.aspx?eventid=${p.eventid}&eventtype=${p.eventtype}`,
+        lat: coords ? coords[1] : null,
+        lon: coords ? coords[0] : null,
+        detected_at: p.todate ? new Date(p.todate).toISOString() : new Date().toISOString(),
+      });
     }
-
-    const coords = feature.geometry?.coordinates;
-    const lon = coords ? coords[0] : null;
-    const lat = coords ? coords[1] : null;
-    const level = p.alertlevel ?? "Green";
-    const category = typeMap[p.eventtype] ?? "OTHER";
-    const severity = levelMap[level] ?? "MODERATE";
-
-    alerts.push({
-      id: `gdacs:${p.eventtype}:${p.eventid}:${p.episodeid ?? 1}`,
-      source: "GDACS",
-      category,
-      severity,
-      title: `[GDACS ${level}] ${p.name ?? p.description ?? `${p.eventtype} #${p.eventid}`}`,
-      region_or_location: p.country || "Việt Nam",
-      raw_summary: `${p.description ?? p.name ?? ""} (${p.fromdate ?? ""} -> ${p.todate ?? ""}). Mức cảnh báo GDACS: ${level}.`,
-      source_url: p.url?.report ?? `https://www.gdacs.org/report.aspx?eventid=${p.eventid}&eventtype=${p.eventtype}`,
-      lat,
-      lon,
-      detected_at: p.todate ? new Date(p.todate).toISOString() : new Date().toISOString(),
-    });
   }
 
-  return alerts.slice(0, 10);
+  return alerts.slice(0, 12);
 }
 
 interface UsgsFeature {
@@ -310,16 +324,15 @@ interface UsgsFeature {
     place?: string;
     time?: number;
     url?: string;
-    title?: string;
   };
 }
 
 /**
- * Fetches recent earthquakes (M >= 3.5) in Vietnam & East Sea bounding box from USGS.
+ * Fetches significant recent earthquakes (M >= 5.0 globally) from USGS.
  */
 export async function fetchUsgsEarthquakes(): Promise<AlertCandidate[]> {
   const startTime = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=7&maxlatitude=24.5&minlongitude=101.5&maxlongitude=117.5&minmagnitude=3.5&starttime=${encodeURIComponent(startTime)}&limit=10`;
+  const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=5.0&starttime=${encodeURIComponent(startTime)}&orderby=time&limit=8`;
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -337,18 +350,18 @@ export async function fetchUsgsEarthquakes(): Promise<AlertCandidate[]> {
     if (!p) continue;
     const mag = p.mag ?? 0;
     const severity: AlertSeverity =
-      mag >= 6.0 ? "CRITICAL" : mag >= 5.0 ? "HIGH" : mag >= 4.2 ? "MODERATE" : "INFO";
+      mag >= 6.5 ? "CRITICAL" : mag >= 5.5 ? "HIGH" : "MODERATE";
     const coords = f.geometry?.coordinates;
-    const depthKm = coords?.[2] != null ? `${coords[2].toFixed(1)} km` : "không rõ";
+    const depthKm = coords?.[2] != null ? `${coords[2].toFixed(1)} km` : "unknown";
 
     alerts.push({
       id: `usgs:${f.id}`,
       source: "USGS",
       category: "EARTHQUAKE",
       severity,
-      title: `Động đất M${mag.toFixed(1)} — ${p.place ?? "Khu vực Việt Nam / Biển Đông"}`,
-      region_or_location: p.place ?? "Việt Nam / Biển Đông",
-      raw_summary: `USGS ghi nhận trận động đất mạnh ${mag.toFixed(1)} độ Richter, độ sâu tâm chấn ${depthKm}, vị trí: ${p.place ?? "lân cận Việt Nam"}.`,
+      title: `M${mag.toFixed(1)} Earthquake — ${p.place ?? "Unknown region"}`,
+      region_or_location: p.place ?? "Global",
+      raw_summary: `USGS recorded a magnitude ${mag.toFixed(1)} earthquake at a depth of ${depthKm} near ${p.place ?? "an undisclosed location"}.`,
       source_url: p.url ?? null,
       lat: coords ? coords[1] : null,
       lon: coords ? coords[0] : null,
@@ -397,7 +410,7 @@ interface OpenMeteoFloodResponse {
 
 /**
  * Fetches current weather, 3-day forecast, Air Quality (US AQI), and River Discharge (Flood API)
- * for a single monitored Vietnam location, and evaluates local threshold alerts.
+ * for a single monitored location, and evaluates local threshold events.
  */
 export async function fetchLocationWeatherAndAlerts(
   loc: MonitoredLocation,
@@ -406,7 +419,7 @@ export async function fetchLocationWeatherAndAlerts(
     `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}` +
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max` +
-    `&timezone=Asia%2FBangkok&forecast_days=3`;
+    `&timezone=auto&forecast_days=3`;
 
   const aqiUrl =
     `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${loc.lat}&longitude=${loc.lon}` +
@@ -473,34 +486,28 @@ export async function fetchLocationWeatherAndAlerts(
   const todayRainSum = dailyForecast[0]?.precipitation_sum_mm ?? 0;
   const todayMaxGust = dailyForecast[0]?.wind_gusts_max_kmh ?? snapshot.wind_gusts_kmh;
 
-  // Heavy rain or thunderstorm check
   if (
     snapshot.precipitation_mm >= loc.rain_threshold_mm ||
     todayRainSum >= loc.rain_threshold_mm * 2.5 ||
     weatherCode >= 95
   ) {
     const severity: AlertSeverity =
-      todayRainSum >= 80 || weatherCode === 99
-        ? "HIGH"
-        : todayRainSum >= 40 || weatherCode >= 95
-          ? "MODERATE"
-          : "MODERATE";
+      todayRainSum >= 80 || weatherCode === 99 ? "HIGH" : "MODERATE";
     alerts.push({
       id: `weather:${loc.id}:rain:${todayKey}`,
       source: "OPEN_METEO",
       category: "HEAVY_RAIN",
       severity,
-      title: `Cảnh báo mưa lớn / dông tại ${loc.name} (${snapshot.weather_label})`,
+      title: `Heavy Rain / Thunderstorm Advisory in ${loc.name} (${snapshot.weather_label})`,
       region_or_location: loc.name,
-      raw_summary: `Tại ${loc.name}: trạng thái ${snapshot.weather_label}, lượng mưa hiện tại ${snapshot.precipitation_mm.toFixed(1)} mm/h, dự báo tổng mưa hôm nay ${todayRainSum.toFixed(1)} mm (ngưỡng: ${loc.rain_threshold_mm} mm).`,
-      source_url: `https://open-meteo.com/`,
+      raw_summary: `Current condition in ${loc.name}: ${snapshot.weather_label}. Current rainfall is ${snapshot.precipitation_mm.toFixed(1)} mm/h with a daily forecast total of ${todayRainSum.toFixed(1)} mm (threshold: ${loc.rain_threshold_mm} mm/h).`,
+      source_url: "https://open-meteo.com/",
       lat: loc.lat,
       lon: loc.lon,
       detected_at: nowIso,
     });
   }
 
-  // Strong wind gusts check
   if (snapshot.wind_gusts_kmh >= loc.wind_threshold_kmh || todayMaxGust >= loc.wind_threshold_kmh) {
     const peak = Math.max(snapshot.wind_gusts_kmh, todayMaxGust);
     const severity: AlertSeverity = peak >= 75 ? "HIGH" : "MODERATE";
@@ -509,17 +516,16 @@ export async function fetchLocationWeatherAndAlerts(
       source: "OPEN_METEO",
       category: "STRONG_WIND",
       severity,
-      title: `Cảnh báo gió giật mạnh tại ${loc.name} (${peak.toFixed(0)} km/h)`,
+      title: `Strong Wind Gusts in ${loc.name} (${peak.toFixed(0)} km/h)`,
       region_or_location: loc.name,
-      raw_summary: `Gió hiện tại ${snapshot.wind_speed_kmh.toFixed(1)} km/h, gió giật đạt đỉnh ${peak.toFixed(1)} km/h tại ${loc.name} (vượt ngưỡng ${loc.wind_threshold_kmh} km/h).`,
-      source_url: `https://open-meteo.com/`,
+      raw_summary: `Wind speed is ${snapshot.wind_speed_kmh.toFixed(1)} km/h with gusts peaking at ${peak.toFixed(1)} km/h in ${loc.name} (threshold: ${loc.wind_threshold_kmh} km/h).`,
+      source_url: "https://open-meteo.com/",
       lat: loc.lat,
       lon: loc.lon,
       detected_at: nowIso,
     });
   }
 
-  // Extreme heat check
   const maxTemp = Math.max(snapshot.temperature_c, dailyForecast[0]?.temp_max_c ?? snapshot.temperature_c);
   if (maxTemp >= loc.temp_high_c) {
     alerts.push({
@@ -527,17 +533,16 @@ export async function fetchLocationWeatherAndAlerts(
       source: "OPEN_METEO",
       category: "EXTREME_HEAT",
       severity: maxTemp >= 40 ? "HIGH" : "MODERATE",
-      title: `Cảnh báo nắng nóng tại ${loc.name} (${maxTemp.toFixed(1)}°C)`,
+      title: `Extreme Heat Advisory in ${loc.name} (${maxTemp.toFixed(1)}°C)`,
       region_or_location: loc.name,
-      raw_summary: `Nhiệt độ cao nhất tại ${loc.name} đạt ${maxTemp.toFixed(1)}°C (cảm giác thực tế ${snapshot.apparent_temperature_c.toFixed(1)}°C), vượt ngưỡng ${loc.temp_high_c}°C.`,
-      source_url: `https://open-meteo.com/`,
+      raw_summary: `Peak temperature in ${loc.name} reached ${maxTemp.toFixed(1)}°C (feels like ${snapshot.apparent_temperature_c.toFixed(1)}°C), exceeding the ${loc.temp_high_c}°C threshold.`,
+      source_url: "https://open-meteo.com/",
       lat: loc.lat,
       lon: loc.lon,
       detected_at: nowIso,
     });
   }
 
-  // Cold surge check
   const minTemp = Math.min(snapshot.temperature_c, dailyForecast[0]?.temp_min_c ?? snapshot.temperature_c);
   if (minTemp <= loc.temp_low_c) {
     alerts.push({
@@ -545,27 +550,26 @@ export async function fetchLocationWeatherAndAlerts(
       source: "OPEN_METEO",
       category: "COLD_SURGE",
       severity: minTemp <= 8 ? "HIGH" : "MODERATE",
-      title: `Cảnh báo rét đậm tại ${loc.name} (${minTemp.toFixed(1)}°C)`,
+      title: `Cold Wave Advisory in ${loc.name} (${minTemp.toFixed(1)}°C)`,
       region_or_location: loc.name,
-      raw_summary: `Nhiệt độ thấp nhất tại ${loc.name} xuống ${minTemp.toFixed(1)}°C (ngưỡng cảnh báo <= ${loc.temp_low_c}°C).`,
-      source_url: `https://open-meteo.com/`,
+      raw_summary: `Minimum temperature in ${loc.name} dropped to ${minTemp.toFixed(1)}°C (threshold <= ${loc.temp_low_c}°C).`,
+      source_url: "https://open-meteo.com/",
       lat: loc.lat,
       lon: loc.lon,
       detected_at: nowIso,
     });
   }
 
-  // Air quality (US AQI) check
   if (snapshot.us_aqi !== null && snapshot.us_aqi >= loc.aqi_threshold) {
     alerts.push({
       id: `weather:${loc.id}:aqi:${todayKey}`,
       source: "OPEN_METEO",
       category: "AIR_QUALITY",
       severity: snapshot.us_aqi >= 200 ? "HIGH" : "MODERATE",
-      title: `Cảnh báo không khí ô nhiễm tại ${loc.name} (AQI ${Math.round(snapshot.us_aqi)})`,
+      title: `Poor Air Quality in ${loc.name} (US AQI ${Math.round(snapshot.us_aqi)})`,
       region_or_location: loc.name,
-      raw_summary: `Chỉ số US AQI tại ${loc.name} đạt ${Math.round(snapshot.us_aqi)}, bụi mịn PM2.5: ${snapshot.pm2_5?.toFixed(1) ?? "N/A"} µg/m³ (vượt ngưỡng AQI ${loc.aqi_threshold}).`,
-      source_url: `https://open-meteo.com/`,
+      raw_summary: `US AQI in ${loc.name} reached ${Math.round(snapshot.us_aqi)} with PM2.5 at ${snapshot.pm2_5?.toFixed(1) ?? "N/A"} µg/m³ (threshold: AQI ${loc.aqi_threshold}).`,
+      source_url: "https://open-meteo.com/",
       lat: loc.lat,
       lon: loc.lon,
       detected_at: nowIso,

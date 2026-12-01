@@ -80,17 +80,15 @@ async function handleApiRequest(
   const method = request.method.toUpperCase();
 
   try {
-    // Health check
     if (path === "/api/health" && method === "GET") {
       return jsonResponse({ ok: true, service: "weather-hub", now: new Date().toISOString() });
     }
 
-    // Search any city worldwide via Open-Meteo Geocoding API
     if (path === "/api/geocode" && method === "GET") {
       const q = (url.searchParams.get("q") ?? "").trim();
       if (q.length < 2) return jsonResponse({ results: [] });
       const geoRes = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=vi&format=json`,
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`,
         { signal: AbortSignal.timeout(8_000) },
       );
       if (!geoRes.ok) return jsonResponse({ results: [] });
@@ -108,14 +106,13 @@ async function handleApiRequest(
         results: (geoData.results ?? []).map((r) => ({
           id: `city-${r.id}`,
           name: r.name,
-          region: [r.country, r.admin1].filter(Boolean).join(" · ") || "Quốc tế",
+          region: [r.country, r.admin1].filter(Boolean).join(" · ") || "Global",
           lat: r.latitude,
           lon: r.longitude,
         })),
       });
     }
 
-    // Add a custom global city to monitored_locations
     if (path === "/api/locations" && method === "POST") {
       const body = (await request.json()) as {
         id?: string;
@@ -125,12 +122,12 @@ async function handleApiRequest(
         lon?: number;
       };
       if (!body.name || typeof body.lat !== "number" || typeof body.lon !== "number") {
-        return jsonResponse({ error: "Thiếu tên hoặc tọa độ địa điểm." }, 400);
+        return jsonResponse({ error: "Missing city name or coordinates." }, 400);
       }
       const slug =
         (body.id && body.id.replace(/[^a-z0-9-_]/gi, "").toLowerCase()) ||
         `loc-${crypto.randomUUID().slice(0, 8)}`;
-      const region = (body.region ?? "Quốc tế").trim() || "Quốc tế";
+      const region = (body.region ?? "Global").trim() || "Global";
       await env.DB.prepare(
         `INSERT INTO monitored_locations (id, name, region, lat, lon, enabled)
          VALUES (?, ?, ?, ?, ?, 1)
@@ -154,7 +151,6 @@ async function handleApiRequest(
       return jsonResponse({ location: added ? serializeLocation(added) : null }, 201);
     }
 
-    // Overview dashboard payload
     if (path === "/api/overview" && method === "GET") {
       const [locations, alerts, runs, settings] = await Promise.all([
         getLocations(env.DB, false),
@@ -181,7 +177,6 @@ async function handleApiRequest(
       });
     }
 
-    // Filtered alerts
     if (path === "/api/alerts" && method === "GET") {
       const source = url.searchParams.get("source") ?? undefined;
       const severity = url.searchParams.get("severity") ?? undefined;
@@ -190,7 +185,6 @@ async function handleApiRequest(
       return jsonResponse({ alerts });
     }
 
-    // On-demand AI summarize for a specific alert
     const summarizeMatch = path.match(/^\/api\/alerts\/([^/]+)\/summarize$/);
     if (summarizeMatch && method === "POST") {
       const alertId = decodeURIComponent(summarizeMatch[1]);
@@ -198,14 +192,13 @@ async function handleApiRequest(
         .bind(alertId)
         .first<StoredAlert>();
       if (!alert) {
-        return jsonResponse({ error: "Không tìm thấy cảnh báo này." }, 404);
+        return jsonResponse({ error: "Event not found." }, 404);
       }
       const { ai_summary, advice } = await summarizeAlertWithAi(env.AI, alert);
       await updateAlertAiSummary(env.DB, alert.id, ai_summary, advice);
       return jsonResponse({ id: alert.id, ai_summary, advice });
     }
 
-    // Trigger manual Workflow scan
     if (path === "/api/scan" && method === "POST") {
       const instance = await env.SCAN_WORKFLOW.create({
         params: {
@@ -217,7 +210,6 @@ async function handleApiRequest(
       return jsonResponse({ instanceId: instance.id, status }, 202);
     }
 
-    // Poll Workflow instance status
     const scanStatusMatch = path.match(/^\/api\/scan\/([^/]+)$/);
     if (scanStatusMatch && method === "GET") {
       const instanceId = decodeURIComponent(scanStatusMatch[1]);
@@ -226,7 +218,6 @@ async function handleApiRequest(
       return jsonResponse({ instanceId, status });
     }
 
-    // Update a monitored location (toggle enabled or update thresholds)
     const locMatch = path.match(/^\/api\/locations\/([^/]+)$/);
     if (locMatch && method === "PATCH") {
       const locId = decodeURIComponent(locMatch[1]);
@@ -234,7 +225,7 @@ async function handleApiRequest(
         .bind(locId)
         .first<MonitoredLocation>();
       if (!existing) {
-        return jsonResponse({ error: "Không tìm thấy địa điểm." }, 404);
+        return jsonResponse({ error: "Location not found." }, 404);
       }
 
       const body = (await request.json()) as {
@@ -284,7 +275,6 @@ async function handleApiRequest(
         aqi_threshold: aqi,
       };
 
-      // If newly enabled and has no weather snapshot yet, fetch immediately
       if (enabled === 1 && !existing.last_weather_json) {
         try {
           const { snapshot } = await fetchLocationWeatherAndAlerts(updated);
@@ -306,7 +296,6 @@ async function handleApiRequest(
       return jsonResponse({ location: serializeLocation(updated) });
     }
 
-    // Save app settings
     if (path === "/api/settings" && method === "PUT") {
       const body = (await request.json()) as {
         ai_summary_enabled?: boolean;
@@ -335,7 +324,6 @@ async function handleApiRequest(
       return jsonResponse({ settings });
     }
 
-    // Test Telegram notification
     if (path === "/api/telegram/test" && method === "POST") {
       const settings = await getAppSettings(env.DB);
       const botToken = env.TELEGRAM_BOT_TOKEN;
@@ -345,14 +333,14 @@ async function handleApiRequest(
           {
             ok: false,
             error:
-              "Chưa cấu hình secret TELEGRAM_BOT_TOKEN trên Worker. Hãy chạy: npx wrangler secret put TELEGRAM_BOT_TOKEN --name weather-hub",
+              "TELEGRAM_BOT_TOKEN secret is not configured. Run: npx wrangler secret put TELEGRAM_BOT_TOKEN --name weather-hub",
           },
           400,
         );
       }
       if (!chatId) {
         return jsonResponse(
-          { ok: false, error: "Chưa nhập Telegram Chat ID trong phần Cài đặt (hoặc secret TELEGRAM_CHAT_ID)." },
+          { ok: false, error: "Please set a Telegram Chat ID in Settings (or TELEGRAM_CHAT_ID secret)." },
           400,
         );
       }
@@ -360,16 +348,15 @@ async function handleApiRequest(
       const res = await sendTelegramMessage(
         botToken,
         chatId,
-        "<b>✅ Kết nối Weather Hub thành công!</b>\n\n" +
-          "Trung tâm theo dõi thời tiết, không khí & thiên tai (chạy trên Cloudflare Workers + Workflows + D1 + Workers AI) đã sẵn sàng gửi thông báo cho bạn.",
+        "<b>✅ Weather Hub connected!</b>\n\n" +
+          "Your global weather, air quality, and natural-hazard monitor (powered by Cloudflare Workers, Workflows, D1, and Workers AI) is ready.",
       );
       if (!res.ok) {
         return jsonResponse({ ok: false, error: res.error }, 502);
       }
-      return jsonResponse({ ok: true, message: "Đã gửi tin nhắn kiểm tra tới Telegram!" });
+      return jsonResponse({ ok: true, message: "Test message sent to Telegram!" });
     }
 
-    // Telegram Bot Webhook (supports /start, /thoitiet, /canhbao, /quet)
     if (path === "/api/telegram/webhook" && method === "POST") {
       if (env.TELEGRAM_WEBHOOK_SECRET) {
         const headerSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "";
@@ -399,47 +386,47 @@ async function handleApiRequest(
               botToken,
               String(chatId),
               `<b>🌦️ Weather Hub Bot</b>\n` +
-                `Chat ID của bạn: <code>${chatId}</code>\n\n` +
-                `Các lệnh hỗ trợ:\n` +
-                `• /thoitiet — Xem thời tiết hiện tại các địa điểm đang theo dõi\n` +
-                `• /canhbao — Xem 3 bản tin thời tiết / thiên tai mới nhất\n` +
-                `• /quet — Kích hoạt quét dữ liệu mới ngay lập tức`,
+                `Your Chat ID: <code>${chatId}</code>\n\n` +
+                `Available commands:\n` +
+                `• /weather — Current conditions for monitored locations\n` +
+                `• /alerts — Latest 3 weather & hazard advisories\n` +
+                `• /scan — Trigger an immediate data refresh workflow`,
             );
-          } else if (cmd === "/thoitiet") {
+          } else if (cmd === "/weather") {
             const locs = await getLocations(env.DB, true);
-            const lines = ["<b>🌡️ Thời tiết các tỉnh đang theo dõi:</b>\n"];
+            const lines = ["<b>🌡️ Current Weather (Monitored Locations):</b>\n"];
             for (const loc of locs) {
               const s = serializeLocation(loc);
               if (s.weather) {
                 lines.push(
-                  `• <b>${s.name}</b>: ${s.weather.temperature_c.toFixed(1)}°C (${s.weather.weather_label}) | 💧 ${s.weather.humidity_pct}% | 💨 gió giật ${s.weather.wind_gusts_kmh.toFixed(0)} km/h | AQI ${s.weather.us_aqi ?? "N/A"}`,
+                  `• <b>${s.name}</b>: ${s.weather.temperature_c.toFixed(1)}°C (${s.weather.weather_label}) | 💧 ${s.weather.humidity_pct}% | 💨 gusts ${s.weather.wind_gusts_kmh.toFixed(0)} km/h | AQI ${s.weather.us_aqi ?? "N/A"}`,
                 );
               } else {
-                lines.push(`• <b>${s.name}</b>: Chưa có dữ liệu (hãy gõ /quet)`);
+                lines.push(`• <b>${s.name}</b>: No data yet (send /scan)`);
               }
             }
             await sendTelegramMessage(botToken, String(chatId), lines.join("\n"));
-          } else if (cmd === "/canhbao") {
+          } else if (cmd === "/alerts") {
             const alerts = await listAlerts(env.DB, { limit: 3 });
             if (alerts.length === 0) {
               await sendTelegramMessage(
                 botToken,
                 String(chatId),
-                "✅ Hiện chưa ghi nhận cảnh báo thiên tai mới nào.",
+                "✅ No recent weather or hazard advisories recorded.",
               );
             } else {
               for (const alert of alerts) {
                 await sendTelegramMessage(botToken, String(chatId), formatAlertTelegramHtml(alert));
               }
             }
-          } else if (cmd === "/quet") {
+          } else if (cmd === "/scan") {
             const inst = await env.SCAN_WORKFLOW.create({
               params: { triggerType: "telegram", requestedAt: new Date().toISOString() },
             });
             await sendTelegramMessage(
               botToken,
               String(chatId),
-              `🔄 Đã kích hoạt Workflow quét dữ liệu mới (ID: <code>${inst.id}</code>). Nếu có cảnh báo mới sẽ tự động gửi ngay!`,
+              `🔄 Started a new Weather Hub scan workflow (ID: <code>${inst.id}</code>).`,
             );
           }
         })(),

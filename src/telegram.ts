@@ -1,23 +1,23 @@
 import type { AlertCategory, AlertSeverity, StoredAlert } from "./types";
 
 const SEVERITY_BADGE: Record<AlertSeverity, string> = {
-  CRITICAL: "🔴 KHẨN CẤP",
-  HIGH: "🟠 NGUY HIỂM",
-  MODERATE: "🟡 CẢNH BÁO",
-  INFO: "🔵 THÔNG TIN",
+  CRITICAL: "🔴 CRITICAL",
+  HIGH: "🟠 HIGH",
+  MODERATE: "🟡 MODERATE",
+  INFO: "🔵 INFO",
 };
 
 const CATEGORY_LABEL: Record<AlertCategory, string> = {
-  STORM: "🌀 Bão / ATNĐ",
-  FLOOD: "🌊 Lũ / Ngập lụt",
-  LANDSLIDE: "⛰️ Lũ quét / Sạt lở",
-  EARTHQUAKE: "🫨 Động đất",
-  HEAVY_RAIN: "⛈️ Mưa lớn / Dông",
-  EXTREME_HEAT: "🔥 Nắng nóng",
-  COLD_SURGE: "❄️ Rét đậm / KKL",
-  STRONG_WIND: "💨 Gió giật mạnh",
-  AIR_QUALITY: "😷 Ô nhiễm không khí",
-  OTHER: "⚠️ Thiên tai / Thời tiết",
+  STORM: "🌀 Tropical Cyclone / Storm",
+  FLOOD: "🌊 Flood / Surge",
+  LANDSLIDE: "⛰️ Flash Flood / Landslide",
+  EARTHQUAKE: "🫨 Earthquake",
+  HEAVY_RAIN: "⛈️ Heavy Rain / Thunderstorm",
+  EXTREME_HEAT: "🔥 Extreme Heat",
+  COLD_SURGE: "❄️ Cold Wave",
+  STRONG_WIND: "💨 Strong Wind",
+  AIR_QUALITY: "😷 Air Quality",
+  OTHER: "⚠️ Weather / Hazard",
 };
 
 function escapeHtml(text: string): string {
@@ -28,24 +28,24 @@ function escapeHtml(text: string): string {
 }
 
 export function formatAlertTelegramHtml(alert: StoredAlert): string {
-  const badge = SEVERITY_BADGE[alert.severity] ?? "⚠️ CẢNH BÁO";
-  const cat = CATEGORY_LABEL[alert.category] ?? "⚠️ Thời tiết";
+  const badge = SEVERITY_BADGE[alert.severity] ?? "⚠️ ADVISORY";
+  const cat = CATEGORY_LABEL[alert.category] ?? "⚠️ Weather";
   const summary = alert.ai_summary || alert.raw_summary || "";
   const lines = [
     `<b>${badge} | ${cat}</b>`,
     `<b>${escapeHtml(alert.title)}</b>`,
-    `📍 <b>Khu vực:</b> ${escapeHtml(alert.region_or_location)}`,
-    `📡 <b>Nguồn:</b> ${escapeHtml(alert.source)}`,
+    `📍 <b>Region:</b> ${escapeHtml(alert.region_or_location)}`,
+    `📡 <b>Source:</b> ${escapeHtml(alert.source)}`,
   ];
 
   if (summary) {
-    lines.push(`\n📝 <b>Tóm tắt:</b>\n${escapeHtml(summary)}`);
+    lines.push(`\n📝 <b>Summary:</b>\n${escapeHtml(summary)}`);
   }
   if (alert.advice) {
-    lines.push(`\n🛡️ <b>Khuyến nghị:</b>\n${escapeHtml(alert.advice)}`);
+    lines.push(`\n🛡️ <b>Guidance:</b>\n${escapeHtml(alert.advice)}`);
   }
   if (alert.source_url) {
-    lines.push(`\n🔗 <a href="${alert.source_url}">Xem bản tin gốc</a>`);
+    lines.push(`\n🔗 <a href="${alert.source_url}">View source bulletin</a>`);
   }
 
   return lines.join("\n");

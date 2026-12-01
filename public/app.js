@@ -10,23 +10,23 @@ const state = {
 };
 
 const CATEGORY_TEXT = {
-  STORM: "🌀 Bão / ATNĐ",
-  FLOOD: "🌊 Lũ / Ngập",
-  LANDSLIDE: "⛰️ Lũ quét / Sạt lở",
-  EARTHQUAKE: "🫨 Động đất",
-  HEAVY_RAIN: "⛈️ Mưa lớn / Dông",
-  EXTREME_HEAT: "🔥 Nắng nóng",
-  COLD_SURGE: "❄️ Rét đậm",
-  STRONG_WIND: "💨 Gió mạnh",
-  AIR_QUALITY: "😷 AQI kém",
-  OTHER: "⚠️ Cảnh báo",
+  STORM: "🌀 Storm / Cyclone",
+  FLOOD: "🌊 Flood / Surge",
+  LANDSLIDE: "⛰️ Flash Flood / Landslide",
+  EARTHQUAKE: "🫨 Earthquake",
+  HEAVY_RAIN: "⛈️ Heavy Rain / Storm",
+  EXTREME_HEAT: "🔥 Extreme Heat",
+  COLD_SURGE: "❄️ Cold Wave",
+  STRONG_WIND: "💨 Strong Wind",
+  AIR_QUALITY: "😷 Air Quality",
+  OTHER: "⚠️ Advisory",
 };
 
 const SEVERITY_TEXT = {
-  CRITICAL: "KHẨN CẤP",
-  HIGH: "NGUY HIỂM",
-  MODERATE: "CẢNH BÁO",
-  INFO: "THÔNG TIN",
+  CRITICAL: "CRITICAL",
+  HIGH: "HIGH",
+  MODERATE: "MODERATE",
+  INFO: "INFO",
 };
 
 function esc(str) {
@@ -41,11 +41,12 @@ function fmtTime(iso) {
   if (!iso) return "—";
   try {
     const d = new Date(iso);
-    return d.toLocaleString("vi-VN", {
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
+      hour12: false,
     });
   } catch {
     return iso;
@@ -66,8 +67,8 @@ function showToast(msg, type = "info") {
 function initMap() {
   if (state.map || typeof L === "undefined") return;
   state.map = L.map("vn-map", {
-    center: [16.05, 106.8],
-    zoom: 5,
+    center: [16.5, 106.5],
+    zoom: 4,
     scrollWheelZoom: false,
   });
   L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
@@ -103,8 +104,8 @@ function renderMap() {
 
     const w = loc.weather;
     const popupHtml = w
-      ? `<b>${esc(loc.name)}</b><br/>🌡️ ${w.temperature_c.toFixed(1)}°C · ${esc(w.weather_label)}<br/>💧 Ẩm ${w.humidity_pct}% · 💨 Giật ${w.wind_gusts_kmh.toFixed(0)} km/h<br/>😷 US AQI: ${w.us_aqi ?? "N/A"}`
-      : `<b>${esc(loc.name)}</b><br/>Chưa có dữ liệu thời tiết`;
+      ? `<b>${esc(loc.name)}</b><br/>🌡️ ${w.temperature_c.toFixed(1)}°C · ${esc(w.weather_label)}<br/>💧 Humidity ${w.humidity_pct}% · 💨 Gusts ${w.wind_gusts_kmh.toFixed(0)} km/h<br/>😷 US AQI: ${w.us_aqi ?? "N/A"}`
+      : `<b>${esc(loc.name)}</b><br/>No weather snapshot yet`;
 
     L.circleMarker([loc.lat, loc.lon], {
       radius: 8,
@@ -129,7 +130,7 @@ function renderMap() {
     L.circleMarker([a.lat, a.lon], {
       radius: 10,
       fillColor: color,
-      color: color,
+      color,
       weight: 2,
       fillOpacity: 0.35,
     })
@@ -148,16 +149,16 @@ function renderKpis() {
   document.getElementById("kpi-total").textContent = String(state.alerts.length);
   document.getElementById("kpi-ai-count").textContent = String(aiCount);
   document.getElementById("kpi-ai-status").textContent = state.settings?.ai_summary_enabled
-    ? "Workers AI đang bật"
-    : "Workers AI đang tắt";
+    ? "Workers AI enabled"
+    : "Workers AI disabled";
 
   const tgOk = Boolean(state.telegramStatus?.hasBotToken && state.telegramStatus?.hasChatId);
-  document.getElementById("kpi-tg-status").textContent = tgOk ? "Sẵn sàng" : "Chưa nối";
+  document.getElementById("kpi-tg-status").textContent = tgOk ? "Ready" : "Not linked";
   document.getElementById("kpi-tg-sub").textContent = tgOk
-    ? `Ngưỡng gửi: >= ${state.settings?.min_telegram_severity ?? "MODERATE"}`
+    ? `Min severity: >= ${state.settings?.min_telegram_severity ?? "MODERATE"}`
     : !state.telegramStatus?.hasBotToken
-      ? "Cần cấu hình TELEGRAM_BOT_TOKEN"
-      : "Cần nhập Chat ID trong Cài đặt";
+      ? "Set TELEGRAM_BOT_TOKEN secret"
+      : "Enter Chat ID in Settings";
 
   const enabledCount = state.locations.filter((l) => l.enabled).length;
   document.getElementById("enabled-city-count").textContent = String(enabledCount);
@@ -169,7 +170,7 @@ function renderCities() {
 
   if (enabled.length === 0) {
     container.innerHTML =
-      '<div class="empty-state">Chưa chọn tỉnh nào. Bấm <strong>Chọn tỉnh</strong> ở góc trên để thêm địa điểm.</div>';
+      '<div class="empty-state">No locations selected. Click <strong>Locations</strong> above to add cities.</div>';
     return;
   }
 
@@ -186,7 +187,7 @@ function renderCities() {
               </div>
               <span class="city-temp">--°</span>
             </div>
-            <div class="city-condition">Chưa có dữ liệu — bấm "Quét ngay"</div>
+            <div class="city-condition">No snapshot yet — click "Scan Now"</div>
           </article>
         `;
       }
@@ -215,12 +216,12 @@ function renderCities() {
             </div>
             <span class="city-temp">${w.temperature_c.toFixed(1)}°C</span>
           </div>
-          <div class="city-condition">${esc(w.weather_label)} (cảm giác ${w.apparent_temperature_c.toFixed(1)}°C)</div>
+          <div class="city-condition">${esc(w.weather_label)} (feels like ${w.apparent_temperature_c.toFixed(1)}°C)</div>
           <div class="city-metrics">
-            <div class="metric-pill">💧 Ẩm: <strong>${w.humidity_pct}%</strong></div>
-            <div class="metric-pill">💨 Gió giật: <strong>${w.wind_gusts_kmh.toFixed(0)} km/h</strong></div>
+            <div class="metric-pill">💧 Humidity: <strong>${w.humidity_pct}%</strong></div>
+            <div class="metric-pill">💨 Gusts: <strong>${w.wind_gusts_kmh.toFixed(0)} km/h</strong></div>
             <div class="metric-pill">😷 US AQI: <strong>${w.us_aqi != null ? Math.round(w.us_aqi) : "N/A"}</strong></div>
-            <div class="metric-pill">🌊 Sông: <strong>${riverText}</strong></div>
+            <div class="metric-pill">🌊 River: <strong>${riverText}</strong></div>
           </div>
           <div class="forecast-strip">${forecastHtml}</div>
         </article>
@@ -242,24 +243,24 @@ function renderAlerts() {
 
   if (filtered.length === 0) {
     list.innerHTML =
-      '<div class="empty-state">Không có cảnh báo phù hợp bộ lọc. Bấm <strong>🔄 Quét ngay</strong> để cập nhật dữ liệu mới nhất.</div>';
+      '<div class="empty-state">No events match your filters. Click <strong>🔄 Scan Now</strong> to refresh live data.</div>';
     return;
   }
 
   list.innerHTML = filtered
     .map((a) => {
-      const catText = CATEGORY_TEXT[a.category] ?? "⚠️ Cảnh báo";
+      const catText = CATEGORY_TEXT[a.category] ?? "⚠️ Advisory";
       const sevText = SEVERITY_TEXT[a.severity] ?? a.severity;
       const aiSection = a.ai_summary
         ? `<div class="ai-box">
-             <span class="ai-box-label">✨ Tóm tắt Workers AI</span>
+             <span class="ai-box-label">✨ Workers AI Summary</span>
              <div>${esc(a.ai_summary)}</div>
-             ${a.advice ? `<div class="ai-advice">🛡️ <strong>Khuyến nghị:</strong> ${esc(a.advice)}</div>` : ""}
+             ${a.advice ? `<div class="ai-advice">🛡️ <strong>Guidance:</strong> ${esc(a.advice)}</div>` : ""}
            </div>`
         : `<p class="alert-summary">${esc(a.raw_summary || "")}</p>`;
 
       const summarizeBtn = !a.ai_summary
-        ? `<button class="btn btn-ghost btn-sm" data-summarize-id="${esc(a.id)}" type="button">✨ Tóm tắt AI</button>`
+        ? `<button class="btn btn-ghost btn-sm" data-summarize-id="${esc(a.id)}" type="button">✨ Summarize</button>`
         : "";
 
       return `
@@ -269,7 +270,7 @@ function renderAlerts() {
               <span class="badge badge-${esc(a.severity)}">${sevText}</span>
               <span class="badge badge-source">${esc(a.source)}</span>
               <span class="badge badge-source">${catText}</span>
-              ${a.notified_telegram ? '<span class="badge badge-tg">✓ Đã gửi TG</span>' : ""}
+              ${a.notified_telegram ? '<span class="badge badge-tg">✓ Sent to TG</span>' : ""}
             </div>
             <span class="muted">${fmtTime(a.detected_at)}</span>
           </div>
@@ -279,7 +280,7 @@ function renderAlerts() {
             <span>📍 ${esc(a.region_or_location)}</span>
             <div class="badges">
               ${summarizeBtn}
-              ${a.source_url ? `<a href="${esc(a.source_url)}" target="_blank" rel="noreferrer">Nguồn gốc ↗</a>` : ""}
+              ${a.source_url ? `<a href="${esc(a.source_url)}" target="_blank" rel="noreferrer">Source ↗</a>` : ""}
             </div>
           </div>
         </article>
@@ -291,17 +292,17 @@ function renderAlerts() {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-summarize-id");
       btn.disabled = true;
-      btn.textContent = "Đang tóm tắt...";
+      btn.textContent = "Summarizing...";
       try {
         const res = await fetch(`/api/alerts/${encodeURIComponent(id)}/summarize`, { method: "POST" });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Lỗi AI");
-        showToast("Đã tạo tóm tắt tiếng Việt bằng Workers AI!", "ok");
+        if (!res.ok) throw new Error(data.error || "Workers AI error");
+        showToast("Generated summary using Workers AI.", "ok");
         await loadOverview();
       } catch (err) {
         showToast(err.message, "error");
         btn.disabled = false;
-        btn.textContent = "✨ Tóm tắt AI";
+        btn.textContent = "✨ Summarize";
       }
     });
   });
@@ -310,7 +311,7 @@ function renderAlerts() {
 function renderRuns() {
   const tbody = document.getElementById("runs-tbody");
   if (!state.runs.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted">Chưa có lượt quét nào. Hãy bấm "Quét ngay".</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No scan runs yet. Click "Scan Now".</td></tr>';
     return;
   }
   tbody.innerHTML = state.runs
@@ -340,16 +341,16 @@ function renderCitiesManager() {
           </div>
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:0.8rem;">
             <input type="checkbox" class="loc-toggle" ${loc.enabled ? "checked" : ""} />
-            Theo dõi
+            Track
           </label>
         </div>
         <div class="threshold-inputs">
-          <label>Mưa (mm/h)<input type="number" step="1" class="th-rain" value="${loc.thresholds.rain_threshold_mm}" /></label>
-          <label>Gió giật (km/h)<input type="number" step="1" class="th-wind" value="${loc.thresholds.wind_threshold_kmh}" /></label>
-          <label>Nóng (°C)<input type="number" step="0.5" class="th-high" value="${loc.thresholds.temp_high_c}" /></label>
-          <label>Rét (°C)<input type="number" step="0.5" class="th-low" value="${loc.thresholds.temp_low_c}" /></label>
+          <label>Rain (mm/h)<input type="number" step="1" class="th-rain" value="${loc.thresholds.rain_threshold_mm}" /></label>
+          <label>Gusts (km/h)<input type="number" step="1" class="th-wind" value="${loc.thresholds.wind_threshold_kmh}" /></label>
+          <label>High (°C)<input type="number" step="0.5" class="th-high" value="${loc.thresholds.temp_high_c}" /></label>
+          <label>Low (°C)<input type="number" step="0.5" class="th-low" value="${loc.thresholds.temp_low_c}" /></label>
           <label>US AQI<input type="number" step="5" class="th-aqi" value="${loc.thresholds.aqi_threshold}" /></label>
-          <button type="button" class="btn btn-secondary btn-sm btn-save-loc">Lưu</button>
+          <button type="button" class="btn btn-secondary btn-sm btn-save-loc">Save</button>
         </div>
       </div>`,
     )
@@ -376,9 +377,9 @@ function renderCitiesManager() {
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Không thể lưu");
+        if (!res.ok) throw new Error(data.error || "Failed to save location");
         row.classList.toggle("enabled", toggle.checked);
-        showToast(`Đã cập nhật ${data.location.name}`, "ok");
+        showToast(`Updated ${data.location.name}.`, "ok");
         await loadOverview();
       } catch (err) {
         showToast(err.message, "error");
@@ -401,10 +402,10 @@ function populateSettingsModal() {
 
   const badge = document.getElementById("tg-token-badge");
   if (state.telegramStatus?.hasBotToken) {
-    badge.textContent = "✅ Đã cấu hình TELEGRAM_BOT_TOKEN trên Worker";
+    badge.textContent = "✅ TELEGRAM_BOT_TOKEN is configured";
     badge.style.color = "#86efac";
   } else {
-    badge.textContent = "⚠️ Chưa thiết lập TELEGRAM_BOT_TOKEN";
+    badge.textContent = "⚠️ TELEGRAM_BOT_TOKEN is not set";
     badge.style.color = "#fde047";
   }
 }
@@ -419,7 +420,7 @@ async function loadOverview() {
   state.settings = data.settings || null;
   state.telegramStatus = data.telegramStatus || null;
 
-  document.getElementById("last-updated-text").textContent = `Cập nhật ${fmtTime(data.serverTime)}`;
+  document.getElementById("last-updated-text").textContent = `Updated ${fmtTime(data.serverTime)}`;
   renderKpis();
   renderCities();
   renderAlerts();
@@ -438,10 +439,10 @@ async function triggerScan() {
   try {
     const res = await fetch("/api/scan", { method: "POST" });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Không thể khởi chạy Workflow");
+    if (!res.ok) throw new Error(data.error || "Failed to start scan workflow");
 
     const instanceId = data.instanceId;
-    showToast("Workflow đang quét NCHMF, GDACS, USGS & Open-Meteo...", "info");
+    showToast("Workflow scanning Open-Meteo, GDACS, USGS & NCHMF...", "info");
 
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 2000));
@@ -452,14 +453,14 @@ async function triggerScan() {
       if (wfStatus === "complete") {
         const out = statusData.status?.output || {};
         showToast(
-          `Quét xong! Kiểm tra ${out.sourcesChecked ?? "?"} nguồn, phát hiện ${out.newAlertsCount ?? 0} cảnh báo mới (đã gửi ${out.telegramSentCount ?? 0} tin Telegram).`,
+          `Scan complete! Checked ${out.sourcesChecked ?? "?"} sources, recorded ${out.newAlertsCount ?? 0} new events (${out.telegramSentCount ?? 0} Telegram messages sent).`,
           "ok",
         );
         await loadOverview();
         return;
       }
       if (wfStatus === "errored" || wfStatus === "terminated") {
-        throw new Error(statusData.status?.error?.message || "Workflow gặp lỗi khi quét.");
+        throw new Error(statusData.status?.error?.message || "Workflow failed during scan.");
       }
     }
     await loadOverview();
@@ -498,13 +499,13 @@ document.addEventListener("DOMContentLoaded", () => {
       box.innerHTML = "";
       return;
     }
-    box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Đang tìm thành phố...</div>';
+    box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Searching cities...</div>';
     try {
       const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
       const data = await res.json();
       const results = data.results || [];
       if (results.length === 0) {
-        box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Không tìm thấy địa điểm phù hợp.</div>';
+        box.innerHTML = '<div class="muted" style="font-size:0.78rem;">No matching locations found.</div>';
         return;
       }
       box.innerHTML = results
@@ -512,7 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
           (r, idx) => `
           <div class="city-search-item">
             <div><strong>${esc(r.name)}</strong> <span class="city-region">· ${esc(r.region)} (${r.lat.toFixed(2)}, ${r.lon.toFixed(2)})</span></div>
-            <button type="button" class="btn btn-primary btn-sm" data-add-geo="${idx}">+ Thêm</button>
+            <button type="button" class="btn btn-primary btn-sm" data-add-geo="${idx}">+ Add</button>
           </div>`,
         )
         .join("");
@@ -520,15 +521,15 @@ document.addEventListener("DOMContentLoaded", () => {
         btn.addEventListener("click", async () => {
           const item = results[Number(btn.getAttribute("data-add-geo"))];
           btn.disabled = true;
-          btn.textContent = "Đang thêm...";
+          btn.textContent = "Adding...";
           try {
             const addRes = await fetch("/api/locations", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(item),
             });
-            if (!addRes.ok) throw new Error("Không thể thêm địa điểm");
-            showToast(`Đã thêm ${item.name} vào danh sách theo dõi!`, "ok");
+            if (!addRes.ok) throw new Error("Failed to add location");
+            showToast(`Added ${item.name} to monitored locations.`, "ok");
             input.value = "";
             box.innerHTML = "";
             await loadOverview();
@@ -536,14 +537,15 @@ document.addEventListener("DOMContentLoaded", () => {
           } catch (err) {
             showToast(err.message, "error");
             btn.disabled = false;
-            btn.textContent = "+ Thêm";
+            btn.textContent = "+ Add";
           }
         });
       });
     } catch {
-      box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Lỗi tìm kiếm địa điểm.</div>';
+      box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Location search failed.</div>';
     }
   };
+
   document.getElementById("btn-city-search").addEventListener("click", runCitySearch);
   document.getElementById("city-search-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -576,8 +578,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Lưu thất bại");
-      showToast("Đã lưu cấu hình Telegram & Workers AI!", "ok");
+      if (!res.ok) throw new Error(data.error || "Failed to save settings");
+      showToast("Saved Telegram & Workers AI settings.", "ok");
       closeModal("modal-settings");
       await loadOverview();
     } catch (err) {
@@ -589,7 +591,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const btn = document.getElementById("btn-test-tg");
     btn.disabled = true;
     try {
-      // Save chat ID first so test uses current input
       await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -599,7 +600,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const res = await fetch("/api/telegram/test", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gửi test thất bại");
+      if (!res.ok) throw new Error(data.error || "Test message failed");
       showToast(data.message, "ok");
     } catch (err) {
       showToast(err.message, "error");
@@ -609,6 +610,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   loadOverview().catch((err) => {
-    showToast(`Lỗi tải dữ liệu: ${err.message}`, "error");
+    showToast(`Failed to load dashboard: ${err.message}`, "error");
   });
 });

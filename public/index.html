@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Weather Hub — Theo Dõi Thời Tiết, Không Khí & Thiên Tai</title>
+  <title>Weather Hub — Global Weather, Air Quality & Hazard Monitor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -24,24 +24,24 @@
         </div>
         <div>
           <h1>Weather Hub</h1>
-          <p class="subtitle">Trung tâm Thời tiết, Chất lượng Không khí & Thiên tai · Việt Nam & Quốc tế</p>
+          <p class="subtitle">Global Weather, Air Quality & Natural Hazard Monitor · Cloudflare Workers</p>
         </div>
       </div>
 
       <div class="topbar-actions">
         <div class="live-pill" id="live-status">
           <span class="pulse-dot"></span>
-          <span id="last-updated-text">Đang tải dữ liệu...</span>
+          <span id="last-updated-text">Loading data...</span>
         </div>
         <button class="btn btn-secondary" id="btn-open-cities" type="button">
-          📍 Địa điểm (<span id="enabled-city-count">3</span>)
+          📍 Locations (<span id="enabled-city-count">3</span>)
         </button>
         <button class="btn btn-secondary" id="btn-open-settings" type="button">
           ⚙️ Telegram & AI
         </button>
         <button class="btn btn-primary" id="btn-scan-now" type="button">
           <span class="btn-spinner" id="scan-spinner" hidden></span>
-          🔄 Quét ngay
+          🔄 Scan Now
         </button>
       </div>
     </header>
@@ -50,43 +50,42 @@
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
     <!-- KPI Strip -->
-    <section class="kpi-grid" aria-label="Tổng quan trạng thái">
+    <section class="kpi-grid" aria-label="Status overview">
       <div class="kpi-card kpi-critical">
-        <span class="kpi-label">Cảnh báo Khẩn cấp / Nguy hiểm</span>
+        <span class="kpi-label">Critical / High Advisories</span>
         <strong class="kpi-value" id="kpi-high">0</strong>
-        <span class="kpi-sub">Mức CRITICAL & HIGH</span>
+        <span class="kpi-sub">CRITICAL & HIGH severity</span>
       </div>
       <div class="kpi-card kpi-moderate">
-        <span class="kpi-label">Tổng cảnh báo đang lưu</span>
+        <span class="kpi-label">Tracked Events</span>
         <strong class="kpi-value" id="kpi-total">0</strong>
-        <span class="kpi-sub">NCHMF · GDACS · USGS · Open-Meteo</span>
+        <span class="kpi-sub">GDACS · USGS · NCHMF · Open-Meteo</span>
       </div>
       <div class="kpi-card kpi-ai">
-        <span class="kpi-label">Tóm tắt bằng Workers AI</span>
+        <span class="kpi-label">Workers AI Summaries</span>
         <strong class="kpi-value" id="kpi-ai-count">0</strong>
-        <span class="kpi-sub" id="kpi-ai-status">Đang bật</span>
+        <span class="kpi-sub" id="kpi-ai-status">Enabled</span>
       </div>
       <div class="kpi-card kpi-tg">
-        <span class="kpi-label">Thông báo Telegram</span>
+        <span class="kpi-label">Telegram Notifications</span>
         <strong class="kpi-value" id="kpi-tg-status">—</strong>
-        <span class="kpi-sub" id="kpi-tg-sub">Kiểm tra cấu hình...</span>
+        <span class="kpi-sub" id="kpi-tg-sub">Checking configuration...</span>
       </div>
     </section>
 
     <!-- Main 2-column grid -->
     <main class="main-grid">
-      <!-- Left column: Map + City Weather Cards -->
       <div class="left-col">
         <section class="panel map-panel">
           <div class="panel-header">
             <div>
-              <h2>🗺️ Bản đồ Thời tiết & Thiên tai</h2>
-              <p class="panel-desc">Các thành phố đang theo dõi & vị trí sự kiện thiên tai gần đây</p>
+              <h2>🗺️ Live Weather & Hazard Map</h2>
+              <p class="panel-desc">Monitored cities and recent natural-hazard event coordinates</p>
             </div>
             <div class="map-legend">
-              <span class="legend-item"><i class="dot dot-ok"></i>Bình thường</span>
-              <span class="legend-item"><i class="dot dot-mod"></i>Cảnh báo</span>
-              <span class="legend-item"><i class="dot dot-high"></i>Nguy hiểm</span>
+              <span class="legend-item"><i class="dot dot-ok"></i>Normal</span>
+              <span class="legend-item"><i class="dot dot-mod"></i>Moderate</span>
+              <span class="legend-item"><i class="dot dot-high"></i>High / Critical</span>
             </div>
           </div>
           <div id="vn-map" class="vn-map"></div>
@@ -95,95 +94,94 @@
         <section class="panel">
           <div class="panel-header">
             <div>
-              <h2>🌡️ Thời tiết, AQI & Lưu lượng sông các địa điểm đang theo dõi</h2>
-              <p class="panel-desc">Cập nhật tự động mỗi 30 phút bằng Cloudflare Cron + Workflows</p>
+              <h2>🌡️ Monitored Locations — Weather, AQI & River Flow</h2>
+              <p class="panel-desc">Automatically refreshed every 30 minutes via Cloudflare Cron + Workflows</p>
             </div>
-            <button class="btn btn-ghost btn-sm" id="btn-manage-cities-inline" type="button">+ Quản lý địa điểm</button>
+            <button class="btn btn-ghost btn-sm" id="btn-manage-cities-inline" type="button">+ Manage Locations</button>
           </div>
           <div id="cities-grid" class="cities-grid">
-            <div class="empty-state">Đang tải dữ liệu các tỉnh...</div>
+            <div class="empty-state">Loading monitored locations...</div>
           </div>
         </section>
 
         <section class="panel">
           <div class="panel-header">
             <div>
-              <h2>🕒 Lịch sử chạy Workflow</h2>
-              <p class="panel-desc">Các phiên quét tự động (Cron) và thủ công gần nhất</p>
+              <h2>🕒 Workflow Execution History</h2>
+              <p class="panel-desc">Recent scheduled (Cron) and on-demand scan runs</p>
             </div>
           </div>
           <div class="table-wrap">
             <table class="runs-table">
               <thead>
                 <tr>
-                  <th>Thời gian</th>
-                  <th>Nguồn kích hoạt</th>
-                  <th>Trạng thái</th>
-                  <th>Cảnh báo mới</th>
-                  <th>Đã gửi TG</th>
+                  <th>Started</th>
+                  <th>Trigger</th>
+                  <th>Status</th>
+                  <th>New Events</th>
+                  <th>Telegram Sent</th>
                 </tr>
               </thead>
               <tbody id="runs-tbody">
-                <tr><td colspan="5" class="muted">Chưa có lượt quét nào. Hãy bấm "Quét ngay".</td></tr>
+                <tr><td colspan="5" class="muted">No scan runs yet. Click "Scan Now" to fetch live data.</td></tr>
               </tbody>
             </table>
           </div>
         </section>
       </div>
 
-      <!-- Right column: Disaster & Weather Alerts Feed -->
       <aside class="right-col">
         <section class="panel alerts-panel">
           <div class="panel-header">
             <div>
-              <h2>🚨 Bản tin Cảnh báo Thiên tai & Thời tiết</h2>
-              <p class="panel-desc">Tổng hợp đa nguồn kèm tóm tắt tiếng Việt bởi Workers AI</p>
+              <h2>🚨 Weather & Natural Hazard Feed</h2>
+              <p class="panel-desc">Multi-source advisories summarized by Cloudflare Workers AI</p>
             </div>
           </div>
 
           <div class="filter-bar">
-            <select id="filter-source" aria-label="Lọc theo nguồn">
-              <option value="ALL">Tất cả nguồn</option>
-              <option value="NCHMF">NCHMF (KTTV Quốc gia)</option>
-              <option value="GDACS">GDACS (Liên Hợp Quốc)</option>
-              <option value="USGS">USGS (Động đất)</option>
-              <option value="OPEN_METEO">Open-Meteo (Theo ngưỡng)</option>
+            <select id="filter-source" aria-label="Filter by source">
+              <option value="ALL">All Sources</option>
+              <option value="GDACS">GDACS (UN Global Disasters)</option>
+              <option value="USGS">USGS (Global Earthquakes)</option>
+              <option value="NCHMF">NCHMF (Vietnam Met Service)</option>
+              <option value="OPEN_METEO">Open-Meteo (Local Thresholds)</option>
             </select>
-            <select id="filter-severity" aria-label="Lọc theo mức độ">
-              <option value="ALL">Mọi mức độ</option>
-              <option value="CRITICAL">🔴 Khẩn cấp (CRITICAL)</option>
-              <option value="HIGH">🟠 Nguy hiểm (HIGH)</option>
-              <option value="MODERATE">🟡 Cảnh báo (MODERATE)</option>
-              <option value="INFO">🔵 Thông tin (INFO)</option>
+            <select id="filter-severity" aria-label="Filter by severity">
+              <option value="ALL">All Severities</option>
+              <option value="CRITICAL">🔴 Critical</option>
+              <option value="HIGH">🟠 High</option>
+              <option value="MODERATE">🟡 Moderate</option>
+              <option value="INFO">🔵 Info</option>
             </select>
           </div>
 
           <div id="alerts-list" class="alerts-list">
-            <div class="empty-state">Chưa có cảnh báo nào. Hãy bấm <strong>Quét ngay</strong> để lấy dữ liệu mới nhất!</div>
+            <div class="empty-state">No events recorded yet. Click <strong>Scan Now</strong> to fetch the latest data.</div>
           </div>
         </section>
       </aside>
     </main>
 
     <footer class="footer">
-      <span>Dữ liệu thời tiết: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo (CC BY 4.0)</a> · Cảnh báo: <a href="https://www.nchmf.gov.vn/kttv/" target="_blank" rel="noreferrer">NCHMF</a>, <a href="https://www.gdacs.org/" target="_blank" rel="noreferrer">GDACS</a>, <a href="https://earthquake.usgs.gov/" target="_blank" rel="noreferrer">USGS</a></span>
-      <span>Powered by Cloudflare Workers · Workflows · D1 · Workers AI</span>
+      <span>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo (CC BY 4.0)</a> · Hazards: <a href="https://www.gdacs.org/" target="_blank" rel="noreferrer">GDACS</a>, <a href="https://earthquake.usgs.gov/" target="_blank" rel="noreferrer">USGS</a>, <a href="https://www.nchmf.gov.vn/kttv/" target="_blank" rel="noreferrer">NCHMF</a></span>
+      <span>Weather Hub · Powered by Cloudflare Workers · Workflows · D1 · Workers AI</span>
     </footer>
   </div>
 
-  <!-- Modal: Manage Cities & Thresholds -->
+  <!-- Modal: Manage Locations & Thresholds -->
   <div id="modal-cities" class="modal-backdrop" hidden>
     <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="modal-cities-title">
       <div class="modal-header">
-        <h3 id="modal-cities-title">📍 Quản lý địa điểm toàn cầu & Ngưỡng theo dõi</h3>
-        <button class="icon-close" data-close-modal="modal-cities" type="button" aria-label="Đóng">✕</button>
+        <h3 id="modal-cities-title">📍 Global Locations & Custom Thresholds</h3>
+        <button class="icon-close" data-close-modal="modal-cities" type="button" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <p class="modal-hint">Tìm và thêm bất kỳ thành phố nào trên thế giới, hoặc bật/tắt các địa điểm có sẵn và chỉnh ngưỡng theo dõi.</p>
+        <p class="modal-hint">Search and add any city worldwide, or toggle preset cities and customize per-location weather and AQI thresholds.</p>
         <div class="city-search-box">
           <div class="city-search-row">
-            <input type="text" id="city-search-input" placeholder="Tìm thành phố bất kỳ (vd: Osaka, Paris, Sydney, Nha Trang...)" />
-            <button type="button" class="btn btn-primary btn-sm" id="btn-city-search">🔍 Tìm</button>
+            <input type="text" id="city-search-input" placeholder="Search any city (e.g. Osaka, Paris, Sydney, San Francisco...)" />
+            <button type="button" class="btn btn-primary btn-sm" id="btn-city-search">🔍 Search</button>
           </div>
           <div id="city-search-results" class="city-search-results"></div>
         </div>
@@ -196,54 +194,54 @@
   <div id="modal-settings" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
       <div class="modal-header">
-        <h3 id="modal-settings-title">⚙️ Cấu hình Telegram Bot & Workers AI</h3>
-        <button class="icon-close" data-close-modal="modal-settings" type="button" aria-label="Đóng">✕</button>
+        <h3 id="modal-settings-title">⚙️ Telegram Bot & Workers AI Settings</h3>
+        <button class="icon-close" data-close-modal="modal-settings" type="button" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
         <form id="settings-form" class="settings-form">
           <label class="toggle-row">
             <div>
-              <strong>Bật tóm tắt bằng Workers AI</strong>
-              <small>Dùng Gemma 4 / GLM 4.7 Flash tóm tắt bản tin & đưa khuyến nghị ứng phó tiếng Việt.</small>
+              <strong>Enable Workers AI Summaries</strong>
+              <small>Summarize advisories and generate concise safety guidance using Llama 3.1 Fast / Gemma 4.</small>
             </div>
             <input type="checkbox" id="set-ai-enabled" />
           </label>
 
           <label class="toggle-row">
             <div>
-              <strong>Bật gửi cảnh báo qua Telegram</strong>
-              <small>Tự động đẩy tin nhắn khi phát hiện cảnh báo mới đạt ngưỡng mức độ.</small>
+              <strong>Enable Telegram Push Notifications</strong>
+              <small>Send Telegram messages automatically when new events meet your severity threshold.</small>
             </div>
             <input type="checkbox" id="set-tg-enabled" />
           </label>
 
           <div class="form-group">
-            <label for="set-min-severity">Mức cảnh báo tối thiểu để gửi Telegram</label>
+            <label for="set-min-severity">Minimum Severity for Telegram Notifications</label>
             <select id="set-min-severity">
-              <option value="INFO">🔵 Từ INFO trở lên (gửi tất cả)</option>
-              <option value="MODERATE">🟡 Từ MODERATE trở lên (Khuyên dùng)</option>
-              <option value="HIGH">🟠 Chỉ HIGH và CRITICAL</option>
-              <option value="CRITICAL">🔴 Chỉ CRITICAL (Khẩn cấp)</option>
+              <option value="INFO">🔵 INFO and above (all events)</option>
+              <option value="MODERATE">🟡 MODERATE and above (Recommended)</option>
+              <option value="HIGH">🟠 HIGH and CRITICAL only</option>
+              <option value="CRITICAL">🔴 CRITICAL only</option>
             </select>
           </div>
 
           <div class="form-group">
             <label for="set-tg-chat-id">Telegram Chat ID</label>
-            <input type="text" id="set-tg-chat-id" placeholder="Ví dụ: 123456789 hoặc -1001234567890" />
-            <small>Lấy Chat ID bằng cách nhắn <code>/start</code> tới bot của bạn hoặc <code>@userinfobot</code>.</small>
+            <input type="text" id="set-tg-chat-id" placeholder="e.g. 123456789 or -1001234567890" />
+            <small>Find your Chat ID by messaging <code>/start</code> to your bot or <code>@userinfobot</code>.</small>
           </div>
 
           <div class="callout-box" id="tg-secret-box">
-            <strong>🔐 Trạng thái Bot Token:</strong> <span id="tg-token-badge">Đang kiểm tra...</span>
+            <strong>🔐 Bot Token Status:</strong> <span id="tg-token-badge">Checking...</span>
             <p class="callout-note">
-              Để bảo mật, <code>TELEGRAM_BOT_TOKEN</code> được lưu bằng Cloudflare Worker Secret (không lưu trên trình duyệt):
+              For security, store <code>TELEGRAM_BOT_TOKEN</code> as a Cloudflare Worker Secret (never in browser storage):
               <code>npx wrangler secret put TELEGRAM_BOT_TOKEN --name weather-hub</code>
             </p>
           </div>
 
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="btn-test-tg">📨 Gửi tin nhắn test</button>
-            <button type="submit" class="btn btn-primary">💾 Lưu cấu hình</button>
+            <button type="button" class="btn btn-secondary" id="btn-test-tg">📨 Send Test Message</button>
+            <button type="submit" class="btn btn-primary">💾 Save Settings</button>
           </div>
         </form>
       </div>

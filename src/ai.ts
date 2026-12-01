@@ -62,16 +62,16 @@ export async function summarizeAlertWithAi(
   alert: AlertCandidate,
 ): Promise<AiSummaryResult> {
   const systemPrompt =
-    "Bạn là chuyên gia phân tích thời tiết và phòng chống thiên tai (Việt Nam và quốc tế). " +
-    "Hãy tóm tắt bản tin thành tiếng Việt rõ ràng, ngắn gọn, chính xác, KHÔNG bịa thêm số liệu. " +
-    'Trả về DUY NHẤT một JSON object hợp lệ với 2 trường: {"summary": "tóm tắt 1-2 câu ngắn gọn", "advice": "1-2 khuyến nghị phòng tránh thiết thực cho người dân"}.';
+    "You are a meteorological and natural-hazard analyst. " +
+    "Translate and summarize the advisory into clear, concise English without inventing numbers or facts. " +
+    'Return ONLY a valid JSON object with exactly two string fields: {"summary": "1-2 concise sentences", "advice": "1-2 practical safety recommendations"}.';
 
   const userPrompt =
-    `Nguồn: ${alert.source}\n` +
-    `Loại: ${alert.category} | Mức độ: ${alert.severity}\n` +
-    `Khu vực: ${alert.region_or_location}\n` +
-    `Tiêu đề: ${alert.title}\n` +
-    `Nội dung gốc: ${alert.raw_summary}`;
+    `Source: ${alert.source}\n` +
+    `Category: ${alert.category} | Severity: ${alert.severity}\n` +
+    `Region: ${alert.region_or_location}\n` +
+    `Title: ${alert.title}\n` +
+    `Details: ${alert.raw_summary}`;
 
   const models = [
     { id: PRIMARY_MODEL, maxTokens: 280 },
@@ -99,7 +99,7 @@ export async function summarizeAlertWithAi(
       if (text.trim().length > 10) {
         return {
           ai_summary: text.trim().slice(0, 320),
-          advice: "Theo dõi cập nhật mới nhất từ cơ quan KTTV địa phương và chủ động phương án phòng tránh.",
+          advice: "Monitor updates from local meteorological authorities and follow official guidance.",
         };
       }
     } catch (err) {
@@ -116,6 +116,6 @@ export async function summarizeAlertWithAi(
 
   return {
     ai_summary: alert.raw_summary,
-    advice: "Theo dõi sát diễn biến thời tiết và tuân thủ hướng dẫn của chính quyền địa phương.",
+    advice: "Stay informed via local meteorological agencies and take appropriate safety precautions.",
   };
 }

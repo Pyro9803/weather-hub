@@ -83,10 +83,10 @@ jobs:
           if [ "$HAS_TOKEN" != "true" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             {
-              echo "### ⚠️ Bỏ qua Deploy — Chưa cấu hình \`CLOUDFLARE_API_TOKEN\`"
+              echo "### ⚠️ Deploy Skipped — Missing \`CLOUDFLARE_API_TOKEN\`"
               echo ""
-              echo "CI (typecheck + build + dry-run) đã **PASS**."
-              echo "Để tự động deploy mỗi khi push lên \`main\`, hãy thêm secret \`CLOUDFLARE_API_TOKEN\` trong **Settings → Secrets and variables → Actions**."
+              echo "CI checks (typecheck, build, and dry-run) **passed**."
+              echo "Add \`CLOUDFLARE_API_TOKEN\` under **Settings → Secrets and variables → Actions** to enable automatic production deployments."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
