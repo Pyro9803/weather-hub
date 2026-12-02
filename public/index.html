@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@knadh/oat@1.1.0/oat.min.css" crossorigin="" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css" crossorigin="" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -41,6 +42,7 @@
 
     <section>
       <h2>Địa điểm đang theo dõi</h2>
+      <p class="muted section-hint">Bấm vào tên địa điểm để xem lịch sử 30 ngày.</p>
       <table class="cities">
         <thead>
           <tr>
@@ -162,9 +164,25 @@
     </div>
   </dialog>
 
+  <dialog id="modal-history" class="wide" aria-labelledby="modal-history-title">
+    <div class="modal-head">
+      <h3 id="modal-history-title">Lịch sử</h3>
+      <button class="ghost" data-close-modal="modal-history" type="button">Đóng</button>
+    </div>
+    <div class="modal-body">
+      <div class="actions" id="history-range">
+        <button type="button" data-days="7">7 ngày</button>
+        <button type="button" data-days="30">30 ngày</button>
+      </div>
+      <p class="muted" id="history-status" role="status"></p>
+      <div id="history-charts"></div>
+    </div>
+  </dialog>
+
   <div id="toast" hidden role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js" crossorigin=""></script>
   <script src="/config.js"></script>
   <script src="/app.js"></script>
 </body>

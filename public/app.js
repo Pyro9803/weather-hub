@@ -226,7 +226,7 @@ function renderCities() {
   tbody.innerHTML = enabled
     .map((loc) => {
       const w = loc.weather;
-      const name = `<td><strong>${escapeHtml(loc.name)}</strong><small>${escapeHtml(loc.region)}</small></td>`;
+      const name = `<td><button class="ghost loc-name" type="button" data-history-id="${escapeHtml(loc.id)}">${escapeHtml(loc.name)}</button><small>${escapeHtml(loc.region)}</small></td>`;
       if (!w) {
         return `<tr>${name}<td colspan="7" class="muted">Chưa có dữ liệu. Bấm Quét ngay để cập nhật.</td></tr>`;
       }
@@ -348,6 +348,166 @@ function renderAlerts() {
       }
     });
   });
+}
+
+const HISTORY_CHARTS = [
+  {
+    key: "temp",
+    title: "Nhiệt độ",
+    color: "#b84a00",
+    value: (v) => `${v.toFixed(1)}°`,
+    stats: (ys) => `thấp nhất ${Math.min(...ys).toFixed(1)}°, cao nhất ${Math.max(...ys).toFixed(1)}°`,
+  },
+  {
+    key: "rain",
+    title: "Lượng mưa mỗi ngày",
+    color: "#14536b",
+    bars: true,
+    value: (v) => `${v.toFixed(1)} mm`,
+    stats: (ys) => `tổng ${ys.reduce((a, b) => a + b, 0).toFixed(1)} mm`,
+  },
+  {
+    key: "aqi",
+    title: "US AQI",
+    color: "#5b6570",
+    value: (v) => `${Math.round(v)}`,
+    stats: (ys) => `trung bình ${Math.round(ys.reduce((a, b) => a + b, 0) / ys.length)}, cao nhất ${Math.round(Math.max(...ys))}`,
+  },
+];
+
+const hist = { loc: null, days: 7, data: null, failed: false, plots: [] };
+
+// History comes straight from Open-Meteo; the app stores only the latest snapshot.
+async function fetchHistory(loc) {
+  const q = `latitude=${loc.lat}&longitude=${loc.lon}&past_days=30&forecast_days=1&timezone=auto&timeformat=unixtime`;
+  const [weatherRes, aqiRes] = await Promise.all([
+    fetch(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m&daily=precipitation_sum`),
+    fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}&hourly=us_aqi`).catch(() => null),
+  ]);
+  if (!weatherRes.ok) throw new Error(`HTTP ${weatherRes.status}`);
+  const weather = await weatherRes.json();
+  const aqi = aqiRes?.ok ? await aqiRes.json() : null;
+
+  const now = Date.now() / 1000;
+  const past = (h, field) => {
+    const end = h.time.findLastIndex((t) => t <= now) + 1;
+    return [h.time.slice(0, end), h[field].slice(0, end)];
+  };
+  return {
+    tz: weather.timezone,
+    temp: past(weather.hourly, "temperature_2m"),
+    // Today's total is partly forecast, so it is left out.
+    rain: [weather.daily.time.slice(0, -1), weather.daily.precipitation_sum.slice(0, -1)],
+    aqi: aqi ? past(aqi.hourly, "us_aqi") : null,
+  };
+}
+
+function renderHistory() {
+  hist.plots.forEach((u) => u.destroy());
+  hist.plots = [];
+  document.querySelectorAll("#history-range button").forEach((btn) => {
+    const active = Number(btn.dataset.days) === hist.days;
+    btn.classList.toggle("outline", !active);
+    btn.setAttribute("aria-pressed", active);
+  });
+
+  const box = document.getElementById("history-charts");
+  const status = document.getElementById("history-status");
+  box.innerHTML = "";
+  status.textContent = hist.failed
+    ? "Không tải được dữ liệu từ Open-Meteo. Hãy thử lại sau."
+    : hist.data
+      ? ""
+      : "Đang tải…";
+  if (!hist.data) return;
+
+  const { tz } = hist.data;
+  const fmt = (options) => {
+    const f = new Intl.DateTimeFormat("vi-VN", { timeZone: tz, ...options });
+    return (ts) => f.format(ts * 1000);
+  };
+  const dayLabel = fmt({ day: "2-digit", month: "2-digit" });
+  const hourLabel = fmt({ hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+  const font = '12px "Be Vietnam Pro", system-ui, sans-serif';
+  const axis = { font, stroke: "#5b6570", grid: { stroke: "#dde2e6", width: 1 }, ticks: { show: false } };
+
+  for (const chart of HISTORY_CHARTS) {
+    const series = hist.data[chart.key];
+    const count = chart.bars ? hist.days : hist.days * 24;
+    const xs = series?.[0].slice(-count) ?? [];
+    const ys = series?.[1].slice(-count) ?? [];
+    const known = ys.filter((v) => v != null);
+
+    const block = document.createElement("div");
+    block.className = "chart-block";
+    block.innerHTML = `<h4>${chart.title} <small class="muted">${known.length ? chart.stats(known) : "không có dữ liệu"}</small></h4>`;
+    box.append(block);
+    if (!known.length) continue;
+
+    const plot = new uPlot(
+      {
+        width: block.clientWidth,
+        height: 180,
+        tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), tz),
+        cursor: { drag: { x: false, y: false } },
+        scales: chart.bars
+          ? { x: { range: (u, min, max) => [min, max + 86400] }, y: { range: (u, min, max) => [0, Math.max(max, 1) * 1.1] } }
+          : {},
+        series: [
+          { label: "Thời điểm", value: (u, ts) => (ts == null ? "–" : (chart.bars ? dayLabel : hourLabel)(ts)) },
+          {
+            label: chart.title,
+            stroke: chart.color,
+            width: 1.5,
+            points: { show: false },
+            value: (u, v) => (v == null ? "–" : chart.value(v)),
+            ...(chart.bars ? { fill: chart.color, paths: uPlot.paths.bars({ size: [0.7], align: 1 }) } : {}),
+          },
+        ],
+        axes: [
+          {
+            ...axis,
+            space: 56,
+            incrs: [1, 2, 3, 5, 7, 14].map((d) => d * 86400),
+            values: (u, splits) => splits.map(dayLabel),
+          },
+          { ...axis, size: 44 },
+        ],
+      },
+      [xs, ys],
+      block,
+    );
+    // uPlot only follows the mouse. Locking keeps the emulated mouse events after a touch from clearing the values.
+    const follow = (e) => {
+      plot.cursor._lock = true;
+      const rect = plot.over.getBoundingClientRect();
+      plot.setCursor({ left: e.touches[0].clientX - rect.left, top: e.touches[0].clientY - rect.top });
+    };
+    plot.over.addEventListener("touchstart", follow, { passive: true });
+    plot.over.addEventListener("touchmove", follow, { passive: true });
+    plot.over.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse") plot.cursor._lock = false;
+    });
+    hist.plots.push(plot);
+  }
+}
+
+async function openHistory(locId) {
+  const loc = state.locations.find((l) => l.id === locId);
+  if (!loc) return;
+  Object.assign(hist, { loc, data: null, failed: false });
+  document.getElementById("modal-history-title").textContent = `Lịch sử: ${loc.name}`;
+  document.getElementById("modal-history").showModal();
+  renderHistory();
+  try {
+    const data = await fetchHistory(loc);
+    if (hist.loc !== loc) return;
+    hist.data = data;
+  } catch {
+    if (hist.loc !== loc) return;
+    hist.failed = true;
+  }
+  renderHistory();
 }
 
 const TRIGGER_LABELS = { cron: "Tự động", manual: "Thủ công", telegram: "Telegram" };
@@ -520,6 +680,19 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-scan-now").addEventListener("click", triggerScan);
   document.getElementById("btn-open-cities").addEventListener("click", () => openModal("modal-cities"));
   document.getElementById("btn-open-settings").addEventListener("click", () => openModal("modal-settings"));
+  document.getElementById("cities-tbody").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-history-id]");
+    if (btn) openHistory(btn.dataset.historyId);
+  });
+  document.getElementById("history-range").addEventListener("click", (e) => {
+    const days = Number(e.target.dataset.days);
+    if (!days || days === hist.days) return;
+    hist.days = days;
+    renderHistory();
+  });
+  new ResizeObserver(() => {
+    hist.plots.forEach((u) => u.setSize({ width: u.root.parentElement.clientWidth, height: 180 }));
+  }).observe(document.getElementById("history-charts"));
   document.getElementById("filter-source").addEventListener("change", renderAlerts);
   document.getElementById("filter-severity").addEventListener("change", renderAlerts);
 

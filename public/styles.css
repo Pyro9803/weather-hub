@@ -95,6 +95,27 @@ footer a { text-decoration: underline; }
 .day { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .day img { width: 48px; height: 48px; margin: -8px; flex: none; }
 
+/* History */
+.section-hint { margin: -6px 0 8px; }
+.loc-name {
+  padding: 0;
+  border: 0;
+  height: auto;
+  font-size: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+#history-status:empty { display: none; }
+#history-status { margin: 16px 0 0; }
+.chart-block h4 { margin: 24px 0 8px; }
+.chart-block h4 small { font-weight: 400; margin-left: 8px; }
+.uplot { font-family: inherit; }
+.u-legend { font-size: 0.875rem; text-align: left; }
+.u-legend .u-marker { border-radius: 50%; }
+
 /* Bulletins */
 .section-head {
   display: flex;
