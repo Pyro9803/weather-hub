@@ -196,9 +196,8 @@ code { overflow-wrap: anywhere; }
     gap: 10px 8px;
     padding-block: 16px;
   }
-  .cities td { grid-column: span 3; padding: 0; text-align: left; }
+  .cities td { grid-column: span 4; padding: 0; text-align: left; }
   .cities td:nth-child(-n + 2) { grid-column: span 6; }
-  .cities td:nth-child(n + 7) { grid-column: span 4; }
   .cities td[colspan] { grid-column: 1 / -1; }
   .cities td[data-label]::before {
     content: attr(data-label);
@@ -231,7 +230,7 @@ code { overflow-wrap: anywhere; }
 
   .cities td:nth-child(1) { grid-column: span 5; }
   .cities td:nth-child(2) { grid-column: span 7; }
-  .cities td:nth-child(n + 3):nth-child(-n + 6) { grid-column: span 3; white-space: nowrap; font-size: 0.9375rem; }
+  .cities td:nth-child(n + 3):nth-child(-n + 5) { white-space: nowrap; }
   .day { gap: 4px; }
   .day img { width: 40px; height: 40px; }
 

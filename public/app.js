@@ -216,7 +216,7 @@ function renderCities() {
 
   if (enabled.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="9" class="muted">Chưa theo dõi địa điểm nào. Bấm Địa điểm ở góc trên để thêm.</td></tr>';
+      '<tr><td colspan="8" class="muted">Chưa theo dõi địa điểm nào. Bấm Địa điểm ở góc trên để thêm.</td></tr>';
     return;
   }
 
@@ -228,7 +228,7 @@ function renderCities() {
       const w = loc.weather;
       const name = `<td><strong>${escapeHtml(loc.name)}</strong><small>${escapeHtml(loc.region)}</small></td>`;
       if (!w) {
-        return `<tr>${name}<td colspan="8" class="muted">Chưa có dữ liệu. Bấm Quét ngay để cập nhật.</td></tr>`;
+        return `<tr>${name}<td colspan="7" class="muted">Chưa có dữ liệu. Bấm Quét ngay để cập nhật.</td></tr>`;
       }
 
       const t = loc.thresholds;
@@ -248,7 +248,6 @@ function renderCities() {
           <td class="num" data-label="Độ ẩm">${w.humidity_pct}%</td>
           <td class="num" data-label="Gió giật">${flag(`${w.wind_gusts_kmh.toFixed(0)} km/h`, w.wind_gusts_kmh >= t.wind_threshold_kmh)}</td>
           <td class="num" data-label="US AQI">${w.us_aqi != null ? flag(Math.round(w.us_aqi), w.us_aqi >= t.aqi_threshold) : "–"}</td>
-          <td class="num" data-label="Sông">${w.river_discharge_m3s != null ? `${w.river_discharge_m3s.toFixed(0)} m³/s` : "–"}</td>
           ${days}
         </tr>`;
     })
