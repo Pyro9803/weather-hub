@@ -1,3 +1,6 @@
+// Browser key, visible to visitors. Get one at https://carto.com/basemaps/apikey/
+const CARTO_KEY = window.CARTO_KEY;
+
 const state = {
   locations: [],
   alerts: [],
@@ -11,23 +14,31 @@ const state = {
 
 // Display labels for Vietnamese web UI
 const CATEGORY_LABELS = {
-  STORM: "🌀 Bão / ATNĐ",
-  FLOOD: "🌊 Lũ / Ngập",
-  LANDSLIDE: "⛰️ Lũ quét / Sạt lở",
-  EARTHQUAKE: "🫨 Động đất",
-  HEAVY_RAIN: "⛈️ Mưa lớn / Dông",
-  EXTREME_HEAT: "🔥 Nắng nóng",
-  COLD_SURGE: "❄️ Rét đậm",
-  STRONG_WIND: "💨 Gió mạnh",
-  AIR_QUALITY: "😷 AQI kém",
-  OTHER: "⚠️ Bản tin",
+  STORM: "Bão / ATNĐ",
+  FLOOD: "Lũ / Ngập",
+  LANDSLIDE: "Lũ quét / Sạt lở",
+  EARTHQUAKE: "Động đất",
+  HEAVY_RAIN: "Mưa lớn / Dông",
+  EXTREME_HEAT: "Nắng nóng",
+  COLD_SURGE: "Rét đậm",
+  STRONG_WIND: "Gió mạnh",
+  AIR_QUALITY: "Không khí kém",
+  OTHER: "Bản tin",
 };
 
 const SEVERITY_LABELS = {
-  CRITICAL: "KHẨN CẤP",
-  HIGH: "NGUY HIỂM",
-  MODERATE: "CẢNH BÁO",
-  INFO: "THÔNG TIN",
+  CRITICAL: "Khẩn cấp",
+  HIGH: "Nguy hiểm",
+  MODERATE: "Cảnh báo",
+  INFO: "Thông tin",
+};
+
+// Same values as the severity variables in styles.css
+const SEVERITY_COLORS = {
+  CRITICAL: "#b3141c",
+  HIGH: "#b84a00",
+  MODERATE: "#8a6500",
+  INFO: "#5b6570",
 };
 
 const WMO_LABELS_VI = {
@@ -53,6 +64,37 @@ const WMO_LABELS_VI = {
   96: "Dông kèm mưa đá nhẹ",
   99: "Dông mạnh kèm mưa đá",
 };
+
+// Meteocons file names, keyed by WMO code
+const WMO_ICONS = {
+  0: "clear-day",
+  1: "mostly-clear-day",
+  2: "partly-cloudy-day",
+  3: "overcast",
+  45: "fog",
+  48: "fog",
+  51: "drizzle",
+  53: "drizzle",
+  55: "drizzle",
+  61: "rain",
+  63: "rain",
+  65: "extreme-rain",
+  71: "snow",
+  73: "snow",
+  75: "snow",
+  80: "rain",
+  81: "rain",
+  82: "extreme-rain",
+  95: "thunderstorms-rain",
+  96: "thunderstorms-hail",
+  99: "thunderstorms-hail",
+};
+
+function weatherIcon(code, fallback) {
+  const label = escapeHtml(getWeatherLabel(code, fallback));
+  const file = WMO_ICONS[code] ?? "cloudy";
+  return `<img src="https://cdn.jsdelivr.net/npm/@meteocons/svg-static@0.1.0/monochrome/${file}.svg" alt="${label}" title="${label}" />`;
+}
 
 function getWeatherLabel(code, fallback) {
   return WMO_LABELS_VI[code] ?? fallback ?? `Mã ${code}`;
@@ -83,7 +125,9 @@ function formatTimestamp(iso) {
 function showToast(message, type = "info") {
   const el = document.getElementById("toast");
   el.textContent = message;
-  el.className = `toast ${type === "error" ? "toast-error" : type === "ok" ? "toast-ok" : ""}`;
+  el.className = type;
+  // An open modal dialog makes everything outside it inert, including live regions.
+  (document.querySelector("dialog[open]") ?? document.body).append(el);
   el.hidden = false;
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => {
@@ -95,13 +139,15 @@ function initMap() {
   if (state.map || typeof L === "undefined") return;
   state.map = L.map("vn-map", {
     center: [16.5, 106.5],
-    zoom: 4,
+    zoom: 5,
+    minZoom: 2,
+    worldCopyJump: true,
     scrollWheelZoom: false,
   });
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
-    maxZoom: 18,
-  }).addTo(state.map);
+  L.tileLayer(
+    `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
+    { attribution: "&copy; OpenStreetMap contributors, &copy; CARTO", maxZoom: 18 },
+  ).addTo(state.map);
   state.markersLayer = L.layerGroup().addTo(state.map);
 }
 
@@ -122,16 +168,11 @@ function renderMap() {
 
   for (const loc of state.locations.filter((l) => l.enabled)) {
     const sev = alertByCity.get(loc.name);
-    const color =
-      sev === "CRITICAL" || sev === "HIGH"
-        ? "#ef4444"
-        : sev === "MODERATE"
-          ? "#eab308"
-          : "#22c55e";
+    const color = SEVERITY_COLORS[sev] ?? "#14536b";
 
     const w = loc.weather;
     const popupHtml = w
-      ? `<b>${escapeHtml(loc.name)}</b><br/>🌡️ ${w.temperature_c.toFixed(1)}°C · ${escapeHtml(getWeatherLabel(w.weather_code, w.weather_label))}<br/>💧 Ẩm ${w.humidity_pct}% · 💨 Giật ${w.wind_gusts_kmh.toFixed(0)} km/h<br/>😷 US AQI: ${w.us_aqi ?? "N/A"}`
+      ? `<b>${escapeHtml(loc.name)}</b><br/>${w.temperature_c.toFixed(1)}°C, ${escapeHtml(getWeatherLabel(w.weather_code, w.weather_label))}<br/>Độ ẩm ${w.humidity_pct}%, gió giật ${w.wind_gusts_kmh.toFixed(0)} km/h<br/>US AQI ${w.us_aqi ?? "không có"}`
       : `<b>${escapeHtml(loc.name)}</b><br/>Chưa có dữ liệu thời tiết`;
 
     L.circleMarker([loc.lat, loc.lon], {
@@ -147,12 +188,7 @@ function renderMap() {
 
   for (const alert of state.alerts) {
     if (alert.lat == null || alert.lon == null || alert.source === "OPEN_METEO") continue;
-    const color =
-      alert.severity === "CRITICAL"
-        ? "#ef4444"
-        : alert.severity === "HIGH"
-          ? "#f97316"
-          : "#eab308";
+    const color = SEVERITY_COLORS[alert.severity];
 
     L.circleMarker([alert.lat, alert.lon], {
       radius: 10,
@@ -161,107 +197,103 @@ function renderMap() {
       weight: 2,
       fillOpacity: 0.35,
     })
-      .bindPopup(`<b>[${escapeHtml(alert.source)}] ${escapeHtml(alert.title)}</b><br/>${escapeHtml(alert.ai_summary || alert.raw_summary || "")}`)
+      .bindPopup(`<b>${escapeHtml(displayTitle(alert))}</b><br/>${escapeHtml(alert.ai_summary || alert.raw_summary || "")}`)
       .addTo(state.markersLayer);
   }
 }
 
-function renderKpis() {
-  const highCount = state.alerts.filter(
-    (a) => a.severity === "CRITICAL" || a.severity === "HIGH",
-  ).length;
-  const aiCount = state.alerts.filter((a) => Boolean(a.ai_summary)).length;
-
-  document.getElementById("kpi-high").textContent = String(highCount);
-  document.getElementById("kpi-total").textContent = String(state.alerts.length);
-  document.getElementById("kpi-ai-count").textContent = String(aiCount);
-  document.getElementById("kpi-ai-status").textContent = state.settings?.ai_summary_enabled
-    ? "Workers AI đang bật"
-    : "Workers AI đang tắt";
-
-  const tgReady = Boolean(state.telegramStatus?.hasBotToken && state.telegramStatus?.hasChatId);
-  document.getElementById("kpi-tg-status").textContent = tgReady ? "Sẵn sàng" : "Chưa nối";
-  document.getElementById("kpi-tg-sub").textContent = tgReady
-    ? `Ngưỡng gửi: >= ${state.settings?.min_telegram_severity ?? "MODERATE"}`
-    : !state.telegramStatus?.hasBotToken
-      ? "Cần cấu hình TELEGRAM_BOT_TOKEN"
-      : "Cần nhập Chat ID trong Cài đặt";
-
-  const enabledCount = state.locations.filter((l) => l.enabled).length;
-  document.getElementById("enabled-city-count").textContent = String(enabledCount);
+function renderSummary() {
+  const urgent = state.alerts.filter((a) => a.severity === "CRITICAL" || a.severity === "HIGH").length;
+  document.getElementById("status-summary").textContent =
+    `${state.alerts.length} bản tin gần nhất, ${urgent} ở mức nguy hiểm hoặc khẩn cấp`;
 }
 
 function renderCities() {
-  const container = document.getElementById("cities-grid");
+  const tbody = document.getElementById("cities-tbody");
   const enabled = state.locations.filter((l) => l.enabled);
 
   if (enabled.length === 0) {
-    container.innerHTML =
-      '<div class="empty-state">Chưa chọn địa điểm nào. Bấm <strong>Địa điểm</strong> ở góc trên để thêm thành phố.</div>';
+    tbody.innerHTML =
+      '<tr><td colspan="9" class="muted">Chưa theo dõi địa điểm nào. Bấm Địa điểm ở góc trên để thêm.</td></tr>';
     return;
   }
 
-  container.innerHTML = enabled
+  const flag = (text, over) =>
+    over ? `<span class="over">${text}<span class="visually-hidden"> (vượt ngưỡng)</span></span>` : text;
+
+  tbody.innerHTML = enabled
     .map((loc) => {
       const w = loc.weather;
+      const name = `<td><strong>${escapeHtml(loc.name)}</strong><small>${escapeHtml(loc.region)}</small></td>`;
       if (!w) {
-        return `
-          <article class="city-card">
-            <div class="city-top">
-              <div>
-                <div class="city-name">${escapeHtml(loc.name)}</div>
-                <div class="city-region">${escapeHtml(loc.region)}</div>
-              </div>
-              <span class="city-temp">--°</span>
-            </div>
-            <div class="city-condition">Chưa có dữ liệu — bấm "Quét ngay"</div>
-          </article>
-        `;
+        return `<tr>${name}<td colspan="8" class="muted">Chưa có dữ liệu. Bấm Quét ngay để cập nhật.</td></tr>`;
       }
 
-      const forecastHtml = (w.daily_forecast || [])
-        .slice(0, 3)
-        .map(
-          (d) => `
-          <div class="forecast-day">
-            <span>${escapeHtml(d.date.slice(5))}</span>
-            <strong>${Math.round(d.temp_min_c)}°–${Math.round(d.temp_max_c)}°</strong>
-            <span>🌧️ ${d.precipitation_sum_mm.toFixed(1)}mm</span>
-          </div>`,
-        )
+      const t = loc.thresholds;
+      const days = ["Hôm nay", "Ngày mai", "Ngày kia"]
+        .map((label, i) => {
+          const d = w.daily_forecast?.[i];
+          if (!d) return `<td data-label="${label}">–</td>`;
+          return `<td data-label="${label}"><div class="day">${weatherIcon(d.weather_code, d.weather_label)}<div>${Math.round(d.temp_min_c)}–${Math.round(d.temp_max_c)}°<small>${d.precipitation_sum_mm.toFixed(1)} mm</small></div></div></td>`;
+        })
         .join("");
-
-      const riverText =
-        w.river_discharge_m3s != null ? `${w.river_discharge_m3s.toFixed(0)} m³/s` : "N/A";
-      const condLabel = getWeatherLabel(w.weather_code, w.weather_label);
+      const tempOver = w.temperature_c >= t.temp_high_c || w.temperature_c <= t.temp_low_c;
 
       return `
-        <article class="city-card">
-          <div class="city-top">
-            <div>
-              <div class="city-name">${escapeHtml(loc.name)}</div>
-              <div class="city-region">${escapeHtml(loc.region)} · ${formatTimestamp(w.updated_at)}</div>
-            </div>
-            <span class="city-temp">${w.temperature_c.toFixed(1)}°C</span>
-          </div>
-          <div class="city-condition">${escapeHtml(condLabel)} (cảm giác ${w.apparent_temperature_c.toFixed(1)}°C)</div>
-          <div class="city-metrics">
-            <div class="metric-pill">💧 Ẩm: <strong>${w.humidity_pct}%</strong></div>
-            <div class="metric-pill">💨 Gió giật: <strong>${w.wind_gusts_kmh.toFixed(0)} km/h</strong></div>
-            <div class="metric-pill">😷 US AQI: <strong>${w.us_aqi != null ? Math.round(w.us_aqi) : "N/A"}</strong></div>
-            <div class="metric-pill">🌊 Sông: <strong>${riverText}</strong></div>
-          </div>
-          <div class="forecast-strip">${forecastHtml}</div>
-        </article>
-      `;
+        <tr>
+          ${name}
+          <td><div class="now">${weatherIcon(w.weather_code, w.weather_label)}<div><b>${flag(`${w.temperature_c.toFixed(1)}°`, tempOver)}</b><small>${escapeHtml(getWeatherLabel(w.weather_code, w.weather_label))}, cảm giác ${w.apparent_temperature_c.toFixed(0)}°</small></div></div></td>
+          <td class="num" data-label="Độ ẩm">${w.humidity_pct}%</td>
+          <td class="num" data-label="Gió giật">${flag(`${w.wind_gusts_kmh.toFixed(0)} km/h`, w.wind_gusts_kmh >= t.wind_threshold_kmh)}</td>
+          <td class="num" data-label="US AQI">${w.us_aqi != null ? flag(Math.round(w.us_aqi), w.us_aqi >= t.aqi_threshold) : "–"}</td>
+          <td class="num" data-label="Lưu lượng sông">${w.river_discharge_m3s != null ? `${w.river_discharge_m3s.toFixed(0)} m³/s` : "–"}</td>
+          ${days}
+        </tr>`;
     })
     .join("");
+}
+
+// Titles are stored in English (NCHMF's are Vietnamese, with a trailing timestamp).
+function displayTitle(a) {
+  if (a.source === "NCHMF") return a.title.replace(/\s*\(\d{1,2}\/[^)]*\)?\s*$/, "");
+  if (a.source === "USGS") return a.title.replace(/^M([\d.]+) Earthquake — /, "Động đất M$1, ");
+  if (a.source === "OPEN_METEO") {
+    const value = a.title.match(/\(([^)]*\d[^)]*)\)$/)?.[1];
+    return `${CATEGORY_LABELS[a.category] ?? "Bản tin"} tại ${a.region_or_location}${value ? ` (${value})` : ""}`;
+  }
+  return a.title
+    .replace(/^\[GDACS \w+\] /, "")
+    .replace(/^Drought in /, "Hạn hán: ")
+    .replace(/^Flood in /, "Lũ lụt: ")
+    .replace(/(, )+/g, ", ");
+}
+
+function isLocalAlert(a) {
+  return (
+    a.source === "NCHMF" || a.source === "OPEN_METEO" || /viet\s?nam/i.test(a.region_or_location)
+  );
+}
+
+function renderAlert(a) {
+  // NCHMF's raw summary only repeats the title
+  const summary = a.ai_summary || (a.source === "NCHMF" ? "" : a.raw_summary);
+  return `
+    <article class="alert sev-${escapeHtml(a.severity)}">
+      <div class="alert-meta"><strong>${SEVERITY_LABELS[a.severity] ?? escapeHtml(a.severity)}</strong> · ${formatTimestamp(a.detected_at)} · ${a.source === "OPEN_METEO" ? "Open-Meteo" : escapeHtml(a.source)}</div>
+      <h4>${escapeHtml(displayTitle(a))}</h4>
+      ${summary ? `<p>${escapeHtml(summary)}</p>` : ""}
+      ${a.advice ? `<p>${escapeHtml(a.advice)}</p>` : ""}
+      <div class="alert-meta">
+        ${a.source_url ? `<a href="${escapeHtml(a.source_url)}" target="_blank" rel="noreferrer">Bản tin gốc</a>` : ""}
+        ${a.ai_summary ? "" : `<button class="ghost" data-summarize-id="${escapeHtml(a.id)}" type="button">Tóm tắt bằng AI</button>`}
+        ${a.notified_telegram ? "Đã gửi Telegram" : ""}
+      </div>
+    </article>`;
 }
 
 function renderAlerts() {
   const sourceFilter = document.getElementById("filter-source").value;
   const sevFilter = document.getElementById("filter-severity").value;
-  const list = document.getElementById("alerts-list");
 
   const filtered = state.alerts.filter((a) => {
     if (sourceFilter !== "ALL" && a.source !== sourceFilter) return false;
@@ -269,54 +301,14 @@ function renderAlerts() {
     return true;
   });
 
-  if (filtered.length === 0) {
-    list.innerHTML =
-      '<div class="empty-state">Không có bản tin phù hợp bộ lọc. Bấm <strong>🔄 Quét ngay</strong> để cập nhật dữ liệu mới nhất.</div>';
-    return;
-  }
+  const fill = (id, alerts) => {
+    document.getElementById(id).innerHTML =
+      alerts.map(renderAlert).join("") || '<p class="muted empty">Không có bản tin phù hợp.</p>';
+  };
+  fill("alerts-local", filtered.filter(isLocalAlert));
+  fill("alerts-world", filtered.filter((a) => !isLocalAlert(a)));
 
-  list.innerHTML = filtered
-    .map((a) => {
-      const catText = CATEGORY_LABELS[a.category] ?? "⚠️ Bản tin";
-      const sevText = SEVERITY_LABELS[a.severity] ?? a.severity;
-      const aiSection = a.ai_summary
-        ? `<div class="ai-box">
-             <span class="ai-box-label">✨ Tóm tắt Workers AI</span>
-             <div>${escapeHtml(a.ai_summary)}</div>
-             ${a.advice ? `<div class="ai-advice">🛡️ <strong>Khuyến nghị:</strong> ${escapeHtml(a.advice)}</div>` : ""}
-           </div>`
-        : `<p class="alert-summary">${escapeHtml(a.raw_summary || "")}</p>`;
-
-      const summarizeBtn = !a.ai_summary
-        ? `<button class="btn btn-ghost btn-sm" data-summarize-id="${escapeHtml(a.id)}" type="button">✨ Tóm tắt AI</button>`
-        : "";
-
-      return `
-        <article class="alert-card sev-${escapeHtml(a.severity)}">
-          <div class="alert-meta">
-            <div class="badges">
-              <span class="badge badge-${escapeHtml(a.severity)}">${sevText}</span>
-              <span class="badge badge-source">${escapeHtml(a.source)}</span>
-              <span class="badge badge-source">${catText}</span>
-              ${a.notified_telegram ? '<span class="badge badge-tg">✓ Đã gửi TG</span>' : ""}
-            </div>
-            <span class="muted">${formatTimestamp(a.detected_at)}</span>
-          </div>
-          <h3 class="alert-title">${escapeHtml(a.title)}</h3>
-          ${aiSection}
-          <div class="alert-footer">
-            <span>📍 ${escapeHtml(a.region_or_location)}</span>
-            <div class="badges">
-              ${summarizeBtn}
-              ${a.source_url ? `<a href="${escapeHtml(a.source_url)}" target="_blank" rel="noreferrer">Nguồn gốc ↗</a>` : ""}
-            </div>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
-
-  list.querySelectorAll("[data-summarize-id]").forEach((btn) => {
+  document.querySelectorAll("[data-summarize-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-summarize-id");
       btn.disabled = true;
@@ -324,22 +316,25 @@ function renderAlerts() {
       try {
         const res = await fetch(`/api/alerts/${encodeURIComponent(id)}/summarize`, { method: "POST" });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Lỗi Workers AI");
-        showToast("Đã tạo tóm tắt tiếng Việt bằng Workers AI!", "ok");
+        if (!res.ok) throw new Error(data.error || "Không tạo được tóm tắt");
+        showToast("Đã tạo tóm tắt.", "ok");
         await loadOverview();
       } catch (err) {
         showToast(err.message, "error");
         btn.disabled = false;
-        btn.textContent = "✨ Tóm tắt AI";
+        btn.textContent = "Tóm tắt bằng AI";
       }
     });
   });
 }
 
+const TRIGGER_LABELS = { cron: "Tự động", manual: "Thủ công", telegram: "Telegram" };
+const RUN_STATUS_LABELS = { completed: "Xong", failed: "Lỗi", running: "Đang chạy" };
+
 function renderRuns() {
   const tbody = document.getElementById("runs-tbody");
   if (!state.runs.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted">Chưa có lượt quét nào. Hãy bấm "Quét ngay".</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">Chưa có lượt quét nào.</td></tr>';
     return;
   }
   tbody.innerHTML = state.runs
@@ -347,10 +342,10 @@ function renderRuns() {
       (r) => `
       <tr>
         <td>${formatTimestamp(r.started_at)}</td>
-        <td><code>${escapeHtml(r.trigger_type)}</code></td>
-        <td><span class="badge ${r.status === "completed" ? "badge-tg" : r.status === "failed" ? "badge-CRITICAL" : "badge-INFO"}">${escapeHtml(r.status)}</span></td>
-        <td><strong>${r.new_alerts_count}</strong></td>
-        <td>${r.telegram_sent_count}</td>
+        <td>${escapeHtml(TRIGGER_LABELS[r.trigger_type] ?? r.trigger_type)}</td>
+        <td${r.status === "failed" ? ` class="over" title="${escapeHtml(r.error_message)}"` : ""}>${escapeHtml(RUN_STATUS_LABELS[r.status] ?? r.status)}</td>
+        <td class="num">${r.new_alerts_count}</td>
+        <td class="num">${r.telegram_sent_count}</td>
       </tr>`,
     )
     .join("");
@@ -361,30 +356,24 @@ function renderCitiesManager() {
   list.innerHTML = state.locations
     .map(
       (loc) => `
-      <div class="city-mgr-row ${loc.enabled ? "enabled" : ""}" data-loc-id="${escapeHtml(loc.id)}">
-        <div class="city-mgr-head">
-          <div>
-            <strong>${escapeHtml(loc.name)}</strong>
-            <span class="city-region"> · ${escapeHtml(loc.region)} (${loc.lat.toFixed(2)}, ${loc.lon.toFixed(2)})</span>
-          </div>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:0.8rem;">
-            <input type="checkbox" class="loc-toggle" ${loc.enabled ? "checked" : ""} />
-            Theo dõi
-          </label>
+      <div class="loc-row ${loc.enabled ? "enabled" : ""}" data-loc-id="${escapeHtml(loc.id)}">
+        <div class="loc-head">
+          <div><strong>${escapeHtml(loc.name)}</strong> <span class="muted">${escapeHtml(loc.region)}</span></div>
+          <label><input type="checkbox" class="loc-toggle" ${loc.enabled ? "checked" : ""} /> Theo dõi</label>
         </div>
-        <div class="threshold-inputs">
+        <div class="loc-fields">
           <label>Mưa (mm/h)<input type="number" step="1" class="th-rain" value="${loc.thresholds.rain_threshold_mm}" /></label>
           <label>Gió giật (km/h)<input type="number" step="1" class="th-wind" value="${loc.thresholds.wind_threshold_kmh}" /></label>
           <label>Nóng (°C)<input type="number" step="0.5" class="th-high" value="${loc.thresholds.temp_high_c}" /></label>
           <label>Rét (°C)<input type="number" step="0.5" class="th-low" value="${loc.thresholds.temp_low_c}" /></label>
           <label>US AQI<input type="number" step="5" class="th-aqi" value="${loc.thresholds.aqi_threshold}" /></label>
-          <button type="button" class="btn btn-secondary btn-sm btn-save-loc">Lưu</button>
+          <button type="button" class="outline btn-save-loc">Lưu</button>
         </div>
       </div>`,
     )
     .join("");
 
-  list.querySelectorAll(".city-mgr-row").forEach((row) => {
+  list.querySelectorAll(".loc-row").forEach((row) => {
     const locId = row.getAttribute("data-loc-id");
     const toggle = row.querySelector(".loc-toggle");
     const saveBtn = row.querySelector(".btn-save-loc");
@@ -428,14 +417,9 @@ function populateSettingsModal() {
   document.getElementById("set-min-severity").value = state.settings.min_telegram_severity;
   document.getElementById("set-tg-chat-id").value = state.settings.telegram_chat_id || "";
 
-  const badge = document.getElementById("tg-token-badge");
-  if (state.telegramStatus?.hasBotToken) {
-    badge.textContent = "✅ Đã cấu hình TELEGRAM_BOT_TOKEN trên Worker";
-    badge.style.color = "#86efac";
-  } else {
-    badge.textContent = "⚠️ Chưa thiết lập TELEGRAM_BOT_TOKEN";
-    badge.style.color = "#fde047";
-  }
+  const hasToken = Boolean(state.telegramStatus?.hasBotToken);
+  document.getElementById("tg-token-badge").textContent = hasToken ? "đã cấu hình" : "chưa cấu hình";
+  document.getElementById("tg-token-hint").hidden = hasToken;
 }
 
 async function loadOverview() {
@@ -449,7 +433,7 @@ async function loadOverview() {
   state.telegramStatus = data.telegramStatus || null;
 
   document.getElementById("last-updated-text").textContent = `Cập nhật ${formatTimestamp(data.serverTime)}`;
-  renderKpis();
+  renderSummary();
   renderCities();
   renderAlerts();
   renderRuns();
@@ -460,17 +444,16 @@ async function triggerScan() {
   if (state.scanning) return;
   state.scanning = true;
   const btn = document.getElementById("btn-scan-now");
-  const spinner = document.getElementById("scan-spinner");
   btn.disabled = true;
-  spinner.hidden = false;
+  btn.textContent = "Đang quét…";
 
   try {
     const res = await fetch("/api/scan", { method: "POST" });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Không thể khởi chạy Workflow");
+    if (!res.ok) throw new Error(data.error || "Không thể bắt đầu quét");
 
     const instanceId = data.instanceId;
-    showToast("Workflow đang quét Open-Meteo, GDACS, USGS & NCHMF...", "info");
+    showToast("Đang quét các nguồn dữ liệu…", "info");
 
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 2000));
@@ -481,14 +464,14 @@ async function triggerScan() {
       if (wfStatus === "complete") {
         const out = statusData.status?.output || {};
         showToast(
-          `Quét xong! Kiểm tra ${out.sourcesChecked ?? "?"} nguồn, ghi nhận ${out.newAlertsCount ?? 0} bản tin mới (đã gửi ${out.telegramSentCount ?? 0} tin Telegram).`,
+          `Quét xong, có ${out.newAlertsCount ?? 0} bản tin mới.`,
           "ok",
         );
         await loadOverview();
         return;
       }
       if (wfStatus === "errored" || wfStatus === "terminated") {
-        throw new Error(statusData.status?.error?.message || "Workflow gặp lỗi khi quét.");
+        throw new Error(statusData.status?.error?.message || "Lượt quét gặp lỗi.");
       }
     }
     await loadOverview();
@@ -497,24 +480,23 @@ async function triggerScan() {
   } finally {
     state.scanning = false;
     btn.disabled = false;
-    spinner.hidden = true;
+    btn.textContent = "Quét ngay";
   }
 }
 
 function openModal(id) {
   if (id === "modal-cities") renderCitiesManager();
   if (id === "modal-settings") populateSettingsModal();
-  document.getElementById(id).hidden = false;
+  document.getElementById(id).showModal();
 }
 
 function closeModal(id) {
-  document.getElementById(id).hidden = true;
+  document.getElementById(id).close();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-scan-now").addEventListener("click", triggerScan);
   document.getElementById("btn-open-cities").addEventListener("click", () => openModal("modal-cities"));
-  document.getElementById("btn-manage-cities-inline").addEventListener("click", () => openModal("modal-cities"));
   document.getElementById("btn-open-settings").addEventListener("click", () => openModal("modal-settings"));
   document.getElementById("filter-source").addEventListener("change", renderAlerts);
   document.getElementById("filter-severity").addEventListener("change", renderAlerts);
@@ -527,21 +509,21 @@ document.addEventListener("DOMContentLoaded", () => {
       box.innerHTML = "";
       return;
     }
-    box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Đang tìm thành phố...</div>';
+    box.innerHTML = '<div class="muted">Đang tìm thành phố...</div>';
     try {
       const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
       const data = await res.json();
       const results = data.results || [];
       if (results.length === 0) {
-        box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Không tìm thấy địa điểm phù hợp.</div>';
+        box.innerHTML = '<div class="muted">Không tìm thấy địa điểm phù hợp.</div>';
         return;
       }
       box.innerHTML = results
         .map(
           (r, idx) => `
-          <div class="city-search-item">
-            <div><strong>${escapeHtml(r.name)}</strong> <span class="city-region">· ${escapeHtml(r.region)} (${r.lat.toFixed(2)}, ${r.lon.toFixed(2)})</span></div>
-            <button type="button" class="btn btn-primary btn-sm" data-add-geo="${idx}">+ Thêm</button>
+          <div class="search-item">
+            <div><strong>${escapeHtml(r.name)}</strong> <span class="muted">${escapeHtml(r.region)} (${r.lat.toFixed(2)}, ${r.lon.toFixed(2)})</span></div>
+            <button type="button" class="outline" data-add-geo="${idx}">Thêm</button>
           </div>`,
         )
         .join("");
@@ -557,7 +539,7 @@ document.addEventListener("DOMContentLoaded", () => {
               body: JSON.stringify(item),
             });
             if (!addRes.ok) throw new Error("Không thể thêm địa điểm");
-            showToast(`Đã thêm ${item.name} vào danh sách theo dõi!`, "ok");
+            showToast(`Đã thêm ${item.name}.`, "ok");
             input.value = "";
             box.innerHTML = "";
             await loadOverview();
@@ -565,12 +547,12 @@ document.addEventListener("DOMContentLoaded", () => {
           } catch (err) {
             showToast(err.message, "error");
             btn.disabled = false;
-            btn.textContent = "+ Thêm";
+            btn.textContent = "Thêm";
           }
         });
       });
     } catch {
-      box.innerHTML = '<div class="muted" style="font-size:0.78rem;">Lỗi tìm kiếm địa điểm.</div>';
+      box.innerHTML = '<div class="muted">Lỗi tìm kiếm địa điểm.</div>';
     }
   };
 
@@ -586,9 +568,9 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close-modal")));
   });
 
-  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) backdrop.hidden = true;
+  document.querySelectorAll("dialog").forEach((dialog) => {
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
     });
   });
 
@@ -607,8 +589,8 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Lưu thất bại");
-      showToast("Đã lưu cấu hình Telegram & Workers AI!", "ok");
       closeModal("modal-settings");
+      showToast("Đã lưu cài đặt.", "ok");
       await loadOverview();
     } catch (err) {
       showToast(err.message, "error");

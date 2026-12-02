@@ -11,6 +11,7 @@ dist/
 .env.*
 !.env.example
 .dev.vars
+public/config.js
 
 # Logs & OS files
 *.log

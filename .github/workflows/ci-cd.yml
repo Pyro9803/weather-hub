@@ -34,6 +34,16 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Write map key
+        env:
+          CARTO_KEY: ${{ secrets.CARTO_KEY }}
+        run: |
+          if [ -z "$CARTO_KEY" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "::error::CARTO_KEY secret is missing"
+            exit 1
+          fi
+          echo "window.CARTO_KEY = \"$CARTO_KEY\";" > public/config.js
+
       - name: Build Worker & Static Assets
         run: npx cf build
 
