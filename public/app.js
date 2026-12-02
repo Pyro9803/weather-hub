@@ -189,7 +189,7 @@ function renderMap() {
   }
 
   for (const alert of state.alerts) {
-    if (alert.lat == null || alert.lon == null || alert.source === "OPEN_METEO") continue;
+    if (alert.lat == null || alert.lon == null || alert.source === "OPEN_METEO" || isRegionalDrought(alert)) continue;
     const color = SEVERITY_COLORS[alert.severity];
 
     L.circleMarker([alert.lat, alert.lon], {
@@ -255,6 +255,11 @@ function renderCities() {
     .join("");
 }
 
+// GDACS gives a multi-country drought one arbitrary point, so it can't be shown on the map.
+function isRegionalDrought(a) {
+  return a.id.startsWith("gdacs:DR:") && a.region_or_location.split(",").filter((c) => c.trim()).length > 1;
+}
+
 // Titles are stored in English (NCHMF's are Vietnamese, with a trailing timestamp).
 function displayTitle(a) {
   if (a.source === "NCHMF") return a.title.replace(/\s*\(\d{1,2}\/[^)]*\)?\s*$/, "");
@@ -262,6 +267,12 @@ function displayTitle(a) {
   if (a.source === "OPEN_METEO") {
     const value = a.title.match(/\(([^)]*\d[^)]*)\)$/)?.[1];
     return `${CATEGORY_LABELS[a.category] ?? "Bản tin"} tại ${a.region_or_location}${value ? ` (${value})` : ""}`;
+  }
+  if (isRegionalDrought(a)) {
+    const countries = a.region_or_location.split(",").map((c) => c.trim()).filter(Boolean);
+    return countries.includes("Vietnam")
+      ? `Hạn hán: Việt Nam và ${countries.length - 1} nước khác`
+      : `Hạn hán: ${countries[0]} và ${countries.length - 1} nước khác`;
   }
   return a.title
     .replace(/^\[GDACS \w+\] /, "")
