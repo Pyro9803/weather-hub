@@ -70,6 +70,54 @@ function serializeLocation(loc: MonitoredLocation) {
   };
 }
 
+const CHART_URLS: Record<string, string> = {
+  forecast:
+    "https://api.open-meteo.com/v1/forecast?hourly=temperature_2m,precipitation,precipitation_probability,wind_gusts_10m,uv_index&forecast_hours=48",
+  history:
+    "https://api.open-meteo.com/v1/forecast?past_days=30&forecast_days=1&hourly=temperature_2m&daily=precipitation_sum",
+  aqi: "https://air-quality-api.open-meteo.com/v1/air-quality?past_days=30&forecast_days=1&hourly=us_aqi",
+};
+const CHART_TTL_SECONDS = 600;
+
+// Proxied because some networks take 5+ seconds for a direct TLS handshake with Open-Meteo.
+async function handleChartRequest(url: URL): Promise<Response> {
+  const kind = url.pathname.slice("/api/charts/".length);
+  const base = Object.hasOwn(CHART_URLS, kind) ? CHART_URLS[kind] : undefined;
+  if (!base) return jsonResponse({ error: "Not found" }, 404);
+  const lat = parseFloat(url.searchParams.get("lat") ?? "");
+  const lon = parseFloat(url.searchParams.get("lon") ?? "");
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) {
+    return jsonResponse({ error: "Invalid coordinates" }, 400);
+  }
+  const target = `${base}&latitude=${lat}&longitude=${lon}&timezone=auto&timeformat=unixtime`;
+  try {
+    const res = await fetch(target, {
+      signal: AbortSignal.timeout(8_000),
+      cf: {
+        cacheEverything: true,
+        cacheTtlByStatus: { "200-299": CHART_TTL_SECONDS, "300-599": -1 },
+      },
+    });
+    if (res.ok) {
+      return new Response(res.body, {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": `public, max-age=${CHART_TTL_SECONDS}`,
+        },
+      });
+    }
+    await res.body?.cancel();
+    console.warn(JSON.stringify({ event: "chart_fetch_failed", kind, status: res.status }));
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "chart_fetch_failed", kind, error: String(error) }));
+  }
+  // Open-Meteo rate-limits per IP and Workers share theirs, so let the browser try directly.
+  return new Response(null, {
+    status: 302,
+    headers: { Location: target, "Cache-Control": "no-store" },
+  });
+}
+
 async function handleApiRequest(
   request: Request,
   env: Env,
@@ -82,6 +130,10 @@ async function handleApiRequest(
   try {
     if (path === "/api/health" && method === "GET") {
       return jsonResponse({ ok: true, service: "weather-hub", now: new Date().toISOString() });
+    }
+
+    if (path.startsWith("/api/charts/") && method === "GET") {
+      return await handleChartRequest(url);
     }
 
     if (path === "/api/geocode" && method === "GET") {

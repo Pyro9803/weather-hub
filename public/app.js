@@ -410,11 +410,11 @@ const FORECAST_CHARTS = [
 
 const hist = { loc: null, range: "48h", cache: {}, plots: [] };
 
+const chartUrl = (kind, loc) => `/api/charts/${kind}?lat=${loc.lat}&lon=${loc.lon}`;
+
 // The forecast view needs its own request; both history ranges share one fetch.
 async function fetchForecast(loc) {
-  const res = await fetch(
-    `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&hourly=temperature_2m,precipitation,precipitation_probability,wind_gusts_10m,uv_index&forecast_hours=48&timezone=auto&timeformat=unixtime`,
-  );
+  const res = await fetch(chartUrl("forecast", loc));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const weather = await res.json();
   const h = weather.hourly;
@@ -429,12 +429,11 @@ async function fetchForecast(loc) {
   };
 }
 
-// History comes straight from Open-Meteo; the app stores only the latest snapshot.
+// History comes from Open-Meteo through the Worker; the app stores only the latest snapshot.
 async function fetchHistory(loc) {
-  const q = `latitude=${loc.lat}&longitude=${loc.lon}&past_days=30&forecast_days=1&timezone=auto&timeformat=unixtime`;
   const [weatherRes, aqiRes] = await Promise.all([
-    fetch(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m&daily=precipitation_sum`),
-    fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}&hourly=us_aqi`).catch(() => null),
+    fetch(chartUrl("history", loc)),
+    fetch(chartUrl("aqi", loc)).catch(() => null),
   ]);
   if (!weatherRes.ok) throw new Error(`HTTP ${weatherRes.status}`);
   const weather = await weatherRes.json();

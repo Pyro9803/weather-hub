@@ -32,7 +32,7 @@ The scan pipeline is the Workflow in `src/workflow.ts`. Cron (every 30 min), `PO
 - **Caps per run:** 6 AI summaries and 5 Telegram messages; later alerts are stored but are not picked up by later scans.
 - **`ai.ts`** tries the primary model, then the fallback, then the raw summary. Response shapes differ between models, hence the multiple parsers.
 - **Settings** are key/value rows in `app_settings`. The Telegram chat ID comes from there first, then from the `TELEGRAM_CHAT_ID` secret.
-- **History charts** (`openHistory` in `public/app.js`, drawn with uPlot from a CDN) fetch from Open-Meteo in the browser: a 48-hour hourly forecast or the past 30 days, switched by the range buttons. Nothing is stored for them and the Worker is not involved.
+- **History charts** (`openHistory` in `public/app.js`, drawn with uPlot from a CDN) fetch from Open-Meteo through `/api/charts/*`: a 48-hour hourly forecast or the past 30 days, switched by the range buttons. Nothing is stored in D1. The Worker proxies because direct TLS to Open-Meteo takes 5+ seconds on some networks; it edge-caches for 10 minutes and redirects the browser to Open-Meteo when its own fetch fails.
 - **The API has no authentication**, including the write endpoints. Only the Telegram webhook is protected, and only when `TELEGRAM_WEBHOOK_SECRET` is set.
 
 ### Adding a category or severity
