@@ -143,6 +143,8 @@ function initMap() {
     minZoom: 2,
     worldCopyJump: true,
     scrollWheelZoom: false,
+    // One finger scrolls the page; two fingers pan and zoom the map.
+    dragging: !matchMedia("(pointer: coarse)").matches,
   });
   L.tileLayer(
     `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
@@ -242,11 +244,11 @@ function renderCities() {
       return `
         <tr>
           ${name}
-          <td><div class="now">${weatherIcon(w.weather_code, w.weather_label)}<div><b>${flag(`${w.temperature_c.toFixed(1)}°`, tempOver)}</b><small>${escapeHtml(getWeatherLabel(w.weather_code, w.weather_label))}, cảm giác ${w.apparent_temperature_c.toFixed(0)}°</small></div></div></td>
+          <td><div class="now">${weatherIcon(w.weather_code, w.weather_label)}<div><b>${flag(`${w.temperature_c.toFixed(1)}°`, tempOver)}</b><small>${escapeHtml(getWeatherLabel(w.weather_code, w.weather_label))}, <span class="nowrap">cảm giác ${w.apparent_temperature_c.toFixed(0)}°</span></small></div></div></td>
           <td class="num" data-label="Độ ẩm">${w.humidity_pct}%</td>
           <td class="num" data-label="Gió giật">${flag(`${w.wind_gusts_kmh.toFixed(0)} km/h`, w.wind_gusts_kmh >= t.wind_threshold_kmh)}</td>
           <td class="num" data-label="US AQI">${w.us_aqi != null ? flag(Math.round(w.us_aqi), w.us_aqi >= t.aqi_threshold) : "–"}</td>
-          <td class="num" data-label="Lưu lượng sông">${w.river_discharge_m3s != null ? `${w.river_discharge_m3s.toFixed(0)} m³/s` : "–"}</td>
+          <td class="num" data-label="Sông">${w.river_discharge_m3s != null ? `${w.river_discharge_m3s.toFixed(0)} m³/s` : "–"}</td>
           ${days}
         </tr>`;
     })
@@ -291,6 +293,9 @@ function renderAlert(a) {
     </article>`;
 }
 
+// The rest go behind a <details> so the page stays short on phones.
+const ALERTS_SHOWN = 5;
+
 function renderAlerts() {
   const sourceFilter = document.getElementById("filter-source").value;
   const sevFilter = document.getElementById("filter-severity").value;
@@ -302,8 +307,15 @@ function renderAlerts() {
   });
 
   const fill = (id, alerts) => {
-    document.getElementById(id).innerHTML =
-      alerts.map(renderAlert).join("") || '<p class="muted empty">Không có bản tin phù hợp.</p>';
+    const el = document.getElementById(id);
+    const open = el.querySelector(".more")?.open ? " open" : "";
+    const rest = alerts.slice(ALERTS_SHOWN);
+    el.innerHTML =
+      alerts.slice(0, ALERTS_SHOWN).map(renderAlert).join("") ||
+      '<p class="muted empty">Không có bản tin phù hợp.</p>';
+    if (rest.length) {
+      el.innerHTML += `<details class="more"${open}><summary>${rest.length} bản tin khác</summary>${rest.map(renderAlert).join("")}</details>`;
+    }
   };
   fill("alerts-local", filtered.filter(isLocalAlert));
   fill("alerts-world", filtered.filter((a) => !isLocalAlert(a)));

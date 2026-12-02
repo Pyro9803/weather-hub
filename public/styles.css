@@ -2,7 +2,7 @@
 :root {
   color-scheme: light;
   --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
-  --text-regular: 0.9375rem;
+  --text-regular: 1rem;
   --background: #fff;
   --foreground: #1d2329;
   --muted-foreground: #5b6570;
@@ -18,12 +18,12 @@
 }
 
 [hidden] { display: none !important; }
-.muted { color: var(--muted-foreground); font-size: 0.8125rem; }
+.muted { color: var(--muted-foreground); font-size: 0.875rem; }
 .num { text-align: right; }
 table { font-variant-numeric: tabular-nums; }
 
 .topbar, main, footer {
-  max-width: 1200px;
+  max-width: 1280px;
   margin-inline: auto;
   padding-inline: 24px;
 }
@@ -35,17 +35,17 @@ table { font-variant-numeric: tabular-nums; }
   gap: 12px;
   padding-block: 16px;
 }
-.topbar h1 { font-size: 1.25rem; margin: 0; }
+.topbar h1 { font-size: 1.5rem; margin: 0; }
 .topbar p { margin: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 main { padding-block: 0; }
 main > section + section { margin-top: 48px; }
-h2 { font-size: 1.25rem; margin: 0 0 12px; }
+h2 { font-size: 1.375rem; margin: 0 0 12px; }
 footer { margin-top: 48px; padding-block: 20px 32px; border-top: 1px solid var(--border); }
 footer a { text-decoration: underline; }
 
 /* Map */
-#vn-map { height: 440px; border: 1px solid var(--border); z-index: 0; }
+#vn-map { height: clamp(320px, 52vh, 600px); border: 1px solid var(--border); z-index: 0; }
 .leaflet-container { font-family: var(--font-sans); }
 .map-caption {
   display: flex;
@@ -54,6 +54,7 @@ footer a { text-decoration: underline; }
   gap: 4px 24px;
   margin-top: 8px;
 }
+.touch-hint { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .dot {
   display: inline-block;
@@ -81,15 +82,18 @@ footer a { text-decoration: underline; }
 }
 
 /* Locations */
+.cities td { font-size: 1rem; }
+.nowrap { white-space: nowrap; }
 .cities th { white-space: nowrap; }
 .cities td, .cities th { padding-inline: 10px; }
 .cities td:first-child, .cities th:first-child { padding-left: 0; }
-.cities td small { display: block; color: var(--muted-foreground); font-size: 0.8125rem; }
-.now { display: flex; align-items: center; gap: 8px; }
-.now b { font-size: 1.375rem; font-weight: 500; }
-.now img { width: 40px; height: 40px; flex: none; }
-.day { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.day img { width: 30px; height: 30px; flex: none; }
+.cities td small { display: block; color: var(--muted-foreground); font-size: 0.875rem; }
+.now { display: flex; align-items: center; gap: 14px; }
+.now b { font-size: 1.625rem; font-weight: 500; }
+/* Meteocons have wide built-in padding, hence the negative margins. */
+.now img { width: 64px; height: 64px; margin: -10px; flex: none; }
+.day { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.day img { width: 48px; height: 48px; margin: -8px; flex: none; }
 
 /* Bulletins */
 .section-head {
@@ -109,18 +113,20 @@ footer a { text-decoration: underline; }
   gap: 48px;
 }
 .alert-columns h3 {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   margin: 0;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--foreground);
 }
 .alert { padding-block: 14px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.alert h4 { font-size: 0.9375rem; line-height: 1.4; margin: 2px 0 6px; }
+.alert h4 { font-size: 1rem; line-height: 1.4; margin: 2px 0 6px; }
 .alert p { margin: 0 0 6px; max-width: 68ch; }
-.alert-meta { color: var(--muted-foreground); font-size: 0.8125rem; }
+.alert-meta { color: var(--muted-foreground); font-size: 0.875rem; }
 .alert-meta strong { color: var(--sev); }
 .alert a { text-decoration: underline; }
-.alert button { padding: 0; border: 0; color: var(--primary); text-decoration: underline; font-size: 0.8125rem; }
+.alert button { padding: 0; border: 0; color: var(--primary); text-decoration: underline; font-size: 0.875rem; }
+.more summary { padding: 14px 0; color: var(--primary); cursor: pointer; }
+.more { border: 0; padding: 0; }
 .empty { padding-block: 16px; }
 
 /* Dialogs. transform: none keeps the fixed toast positioned against the viewport. */
@@ -138,7 +144,7 @@ dialog > .modal-head {
 }
 .modal-head h3 { font-size: 1.0625rem; margin: 0; }
 dialog > .modal-body { padding: 20px 24px 24px; overflow-y: auto; }
-.modal-body h4 { font-size: 0.9375rem; margin: 28px 0 4px; }
+.modal-body h4 { font-size: 1rem; margin: 28px 0 4px; }
 #settings-form { display: grid; gap: 14px; justify-items: start; }
 #settings-form > label:has(select, input[type="text"]) { width: 100%; }
 #settings-form p { margin: 0; }
@@ -179,7 +185,7 @@ code { overflow-wrap: anywhere; }
 }
 #toast.error { background: var(--critical); }
 
-@media (max-width: 1000px) {
+@media (max-width: 1200px) {
   .alert-columns { grid-template-columns: minmax(0, 1fr); gap: 32px; }
 
   .cities, .cities tbody, .cities td { display: block; }
@@ -198,15 +204,54 @@ code { overflow-wrap: anywhere; }
     content: attr(data-label);
     display: block;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
+    font-size: 0.875rem;
   }
+}
+
+@media (min-width: 800px) and (max-width: 1200px) {
+  .cities tbody:has(tr + tr) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+}
+
+@media (pointer: coarse) {
+  .touch-hint { display: inline; }
+  button, select, input:not([type="checkbox"]) { min-height: 44px; }
+  .alert-meta :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; margin-right: 16px; }
+  .alert { padding-bottom: 0; }
+  dialog label:has([type="checkbox"]) { min-height: 44px; }
+  .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+  footer { line-height: 2; }
 }
 
 @media (max-width: 600px) {
   .topbar, main, footer { padding-inline: 16px; }
-  #vn-map { height: 320px; }
-  .cities td:nth-child(n + 3):nth-child(-n + 6) { grid-column: span 6; }
-  .day { gap: 2px; white-space: normal; font-size: 0.8125rem; }
-  .day img { width: 24px; height: 24px; }
-  .filters, .filters select { width: 100%; }
+  main > section + section { margin-top: 36px; }
+  .topbar .actions { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .topbar .actions button { padding-inline: 4px; }
+  #vn-map { height: 360px; margin-inline: -16px; border-inline: 0; }
+
+  .cities td:nth-child(1) { grid-column: span 5; }
+  .cities td:nth-child(2) { grid-column: span 7; }
+  .cities td:nth-child(n + 3):nth-child(-n + 6) { grid-column: span 3; white-space: nowrap; font-size: 0.9375rem; }
+  .day { gap: 4px; }
+  .day img { width: 40px; height: 40px; }
+
+  .filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .filters select { width: 100%; min-width: 0; }
+
+  dialog, dialog.wide {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  dialog > .modal-head { padding: 8px 8px 8px 16px; }
+  dialog > .modal-body { flex: 1; padding: 16px; overscroll-behavior: contain; }
+  .loc-fields { grid-template-columns: 1fr 1fr; gap: 12px; }
+  #settings-form .actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .modal-body :is(th, td) { padding-inline: 0 6px; font-size: 0.875rem; }
+  .modal-body td { white-space: nowrap; }
+  .modal-body :is(th, td):last-child { padding-right: 0; }
 }
