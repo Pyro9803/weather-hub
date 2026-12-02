@@ -42,7 +42,7 @@
 
     <section>
       <h2>Địa điểm đang theo dõi</h2>
-      <p class="muted section-hint">Bấm vào tên địa điểm để xem lịch sử 30 ngày.</p>
+      <p class="muted section-hint">Bấm vào tên địa điểm để xem dự báo theo giờ và lịch sử 30 ngày.</p>
       <table class="cities">
         <thead>
           <tr>
@@ -171,8 +171,9 @@
     </div>
     <div class="modal-body">
       <div class="actions" id="history-range">
-        <button type="button" data-days="7">7 ngày</button>
-        <button type="button" data-days="30">30 ngày</button>
+        <button type="button" data-range="48h">48 giờ tới</button>
+        <button type="button" data-range="7d">7 ngày</button>
+        <button type="button" data-range="30d">30 ngày</button>
       </div>
       <p class="muted" id="history-status" role="status"></p>
       <div id="history-charts"></div>

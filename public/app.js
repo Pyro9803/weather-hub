@@ -350,19 +350,21 @@ function renderAlerts() {
   });
 }
 
+const TEMP_CHART = {
+  key: "temp",
+  title: "Nhiệt độ",
+  color: "#b84a00",
+  value: (v) => `${v.toFixed(1)}°`,
+  stats: (ys) => `thấp nhất ${Math.min(...ys).toFixed(1)}°, cao nhất ${Math.max(...ys).toFixed(1)}°`,
+};
+
 const HISTORY_CHARTS = [
-  {
-    key: "temp",
-    title: "Nhiệt độ",
-    color: "#b84a00",
-    value: (v) => `${v.toFixed(1)}°`,
-    stats: (ys) => `thấp nhất ${Math.min(...ys).toFixed(1)}°, cao nhất ${Math.max(...ys).toFixed(1)}°`,
-  },
+  TEMP_CHART,
   {
     key: "rain",
     title: "Lượng mưa mỗi ngày",
     color: "#14536b",
-    bars: true,
+    bars: 86400,
     value: (v) => `${v.toFixed(1)} mm`,
     stats: (ys) => `tổng ${ys.reduce((a, b) => a + b, 0).toFixed(1)} mm`,
   },
@@ -375,7 +377,57 @@ const HISTORY_CHARTS = [
   },
 ];
 
-const hist = { loc: null, days: 7, data: null, failed: false, plots: [] };
+const FORECAST_CHARTS = [
+  TEMP_CHART,
+  {
+    key: "rain",
+    title: "Lượng mưa mỗi giờ",
+    color: "#14536b",
+    bars: 3600,
+    value: (v) => `${v.toFixed(1)} mm`,
+    stats: (ys, data) => {
+      const probs = data.prob.filter((v) => v != null);
+      const chance = probs.length ? `, khả năng mưa cao nhất ${Math.round(Math.max(...probs))}%` : "";
+      return `tổng ${ys.reduce((a, b) => a + b, 0).toFixed(1)} mm${chance}`;
+    },
+  },
+  {
+    key: "gust",
+    title: "Gió giật",
+    color: "#5b6570",
+    value: (v) => `${Math.round(v)} km/h`,
+    stats: (ys) => `mạnh nhất ${Math.round(Math.max(...ys))} km/h`,
+  },
+  {
+    key: "uv",
+    title: "Chỉ số UV",
+    color: "#8a6500",
+    zero: true,
+    value: (v) => v.toFixed(1),
+    stats: (ys) => `cao nhất ${Math.max(...ys).toFixed(1)}`,
+  },
+];
+
+const hist = { loc: null, range: "48h", cache: {}, plots: [] };
+
+// The forecast view needs its own request; both history ranges share one fetch.
+async function fetchForecast(loc) {
+  const res = await fetch(
+    `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&hourly=temperature_2m,precipitation,precipitation_probability,wind_gusts_10m,uv_index&forecast_hours=48&timezone=auto&timeformat=unixtime`,
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const weather = await res.json();
+  const h = weather.hourly;
+  const pick = (field) => [h.time, h[field]];
+  return {
+    tz: weather.timezone,
+    temp: pick("temperature_2m"),
+    rain: pick("precipitation"),
+    prob: h.precipitation_probability,
+    gust: pick("wind_gusts_10m"),
+    uv: pick("uv_index"),
+  };
+}
 
 // History comes straight from Open-Meteo; the app stores only the latest snapshot.
 async function fetchHistory(loc) {
@@ -402,11 +454,36 @@ async function fetchHistory(loc) {
   };
 }
 
+function viewKey() {
+  return hist.range === "48h" ? "forecast" : "history";
+}
+
+// Loads the active view's data once per location; a stale resolve is dropped
+// because openHistory replaces hist.cache.
+function ensureViewData() {
+  const key = viewKey();
+  const entry = (hist.cache[key] ??= { data: null, failed: false });
+  if (entry.data || entry.failed || entry.promise || !hist.loc) return;
+  const loc = hist.loc;
+  const fetcher = key === "forecast" ? fetchForecast : fetchHistory;
+  entry.promise = fetcher(loc)
+    .then((data) => {
+      entry.data = data;
+    })
+    .catch(() => {
+      entry.failed = true;
+    })
+    .finally(() => {
+      entry.promise = null;
+      if (hist.loc === loc) renderHistory();
+    });
+}
+
 function renderHistory() {
   hist.plots.forEach((u) => u.destroy());
   hist.plots = [];
   document.querySelectorAll("#history-range button").forEach((btn) => {
-    const active = Number(btn.dataset.days) === hist.days;
+    const active = btn.dataset.range === hist.range;
     btn.classList.toggle("outline", !active);
     btn.setAttribute("aria-pressed", active);
   });
@@ -414,33 +491,53 @@ function renderHistory() {
   const box = document.getElementById("history-charts");
   const status = document.getElementById("history-status");
   box.innerHTML = "";
-  status.textContent = hist.failed
+  ensureViewData();
+  const view = hist.cache[viewKey()];
+  status.textContent = view?.failed
     ? "Không tải được dữ liệu từ Open-Meteo. Hãy thử lại sau."
-    : hist.data
+    : view?.data
       ? ""
       : "Đang tải…";
-  if (!hist.data) return;
+  if (!view?.data) return;
 
-  const { tz } = hist.data;
+  const forecast = hist.range === "48h";
+  const days = hist.range === "7d" ? 7 : 30;
+  const { tz } = view.data;
   const fmt = (options) => {
     const f = new Intl.DateTimeFormat("vi-VN", { timeZone: tz, ...options });
     return (ts) => f.format(ts * 1000);
   };
   const dayLabel = fmt({ day: "2-digit", month: "2-digit" });
   const hourLabel = fmt({ hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+  const hourOnly = fmt({ hour: "2-digit", minute: "2-digit" });
   const font = '12px "Be Vietnam Pro", system-ui, sans-serif';
   const axis = { font, stroke: "#5b6570", grid: { stroke: "#dde2e6", width: 1 }, ticks: { show: false } };
+  const xAxis = forecast
+    ? {
+        ...axis,
+        space: 60,
+        incrs: [1, 2, 3, 6, 12].map((h) => h * 3600),
+        // Midnight ticks get the date so the day change is visible.
+        values: (u, splits) =>
+          splits.map((ts) => (uPlot.tzDate(new Date(ts * 1000), tz).getHours() === 0 ? dayLabel(ts) : hourOnly(ts))),
+      }
+    : {
+        ...axis,
+        space: 56,
+        incrs: [1, 2, 3, 5, 7, 14].map((d) => d * 86400),
+        values: (u, splits) => splits.map(dayLabel),
+      };
 
-  for (const chart of HISTORY_CHARTS) {
-    const series = hist.data[chart.key];
-    const count = chart.bars ? hist.days : hist.days * 24;
+  for (const chart of forecast ? FORECAST_CHARTS : HISTORY_CHARTS) {
+    const series = view.data[chart.key];
+    const count = forecast ? 48 : chart.bars ? days : days * 24;
     const xs = series?.[0].slice(-count) ?? [];
     const ys = series?.[1].slice(-count) ?? [];
     const known = ys.filter((v) => v != null);
 
     const block = document.createElement("div");
     block.className = "chart-block";
-    block.innerHTML = `<h4>${chart.title} <small class="muted">${known.length ? chart.stats(known) : "không có dữ liệu"}</small></h4>`;
+    block.innerHTML = `<h4>${chart.title} <small class="muted">${known.length ? chart.stats(known, view.data) : "không có dữ liệu"}</small></h4>`;
     box.append(block);
     if (!known.length) continue;
 
@@ -450,11 +547,15 @@ function renderHistory() {
         height: 180,
         tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), tz),
         cursor: { drag: { x: false, y: false } },
-        scales: chart.bars
-          ? { x: { range: (u, min, max) => [min, max + 86400] }, y: { range: (u, min, max) => [0, Math.max(max, 1) * 1.1] } }
-          : {},
+        scales:
+          chart.bars || chart.zero
+            ? {
+                x: chart.bars ? { range: (u, min, max) => [min, max + chart.bars] } : {},
+                y: { range: (u, min, max) => [0, Math.max(max, 1) * 1.1] },
+              }
+            : {},
         series: [
-          { label: "Thời điểm", value: (u, ts) => (ts == null ? "–" : (chart.bars ? dayLabel : hourLabel)(ts)) },
+          { label: "Thời điểm", value: (u, ts) => (ts == null ? "–" : (chart.bars === 86400 ? dayLabel : hourLabel)(ts)) },
           {
             label: chart.title,
             stroke: chart.color,
@@ -464,15 +565,7 @@ function renderHistory() {
             ...(chart.bars ? { fill: chart.color, paths: uPlot.paths.bars({ size: [0.7], align: 1 }) } : {}),
           },
         ],
-        axes: [
-          {
-            ...axis,
-            space: 56,
-            incrs: [1, 2, 3, 5, 7, 14].map((d) => d * 86400),
-            values: (u, splits) => splits.map(dayLabel),
-          },
-          { ...axis, size: 44 },
-        ],
+        axes: [xAxis, { ...axis, size: 44 }],
       },
       [xs, ys],
       block,
@@ -492,21 +585,12 @@ function renderHistory() {
   }
 }
 
-async function openHistory(locId) {
+function openHistory(locId) {
   const loc = state.locations.find((l) => l.id === locId);
   if (!loc) return;
-  Object.assign(hist, { loc, data: null, failed: false });
-  document.getElementById("modal-history-title").textContent = `Lịch sử: ${loc.name}`;
+  Object.assign(hist, { loc, cache: {} });
+  document.getElementById("modal-history-title").textContent = loc.name;
   document.getElementById("modal-history").showModal();
-  renderHistory();
-  try {
-    const data = await fetchHistory(loc);
-    if (hist.loc !== loc) return;
-    hist.data = data;
-  } catch {
-    if (hist.loc !== loc) return;
-    hist.failed = true;
-  }
   renderHistory();
 }
 
@@ -685,9 +769,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (btn) openHistory(btn.dataset.historyId);
   });
   document.getElementById("history-range").addEventListener("click", (e) => {
-    const days = Number(e.target.dataset.days);
-    if (!days || days === hist.days) return;
-    hist.days = days;
+    const range = e.target.dataset.range;
+    if (!range || range === hist.range) return;
+    hist.range = range;
     renderHistory();
   });
   new ResizeObserver(() => {
