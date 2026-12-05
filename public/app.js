@@ -286,7 +286,8 @@ function renderExpertInsights() {
     const sum = num(day.precipitation_sum_mm) ?? 0;
     const prob = num(day.precipitation_probability_max);
     const rainClass = sum > 100 ? "mưa rất to" : sum >= 50 ? "mưa to" : "mưa vừa";
-    const others = rainCandidates.length > 1 ? ` ${rainCandidates.length - 1} địa điểm khác cũng có tín hiệu tương tự.` : "";
+    const otherLocations = new Set(rainCandidates.map((item) => item.loc.id)).size - 1;
+    const others = otherLocations > 0 ? ` ${otherLocations} địa điểm khác cũng có tín hiệu tương tự.` : "";
     insights.push({
       tone: sum >= 50 ? "watch" : "info",
       label: "Mưa",
@@ -316,24 +317,29 @@ function renderExpertInsights() {
 
   const heatCandidates = entries.slice().filter(({ day }) => {
     const air = num(day.temp_max_c) ?? -Infinity;
+    const feels = num(day.apparent_temperature_max) ?? -Infinity;
     const uv = num(day.uv_index_max) ?? -Infinity;
-    return air >= 35 || uv >= 8;
+    return air >= 35 || uv >= 8 || (air >= 32 && feels >= 38);
   }).sort((a, b) =>
-    Math.max(num(b.day.temp_max_c) ?? 0, (num(b.day.uv_index_max) ?? 0) * 4) -
-    Math.max(num(a.day.temp_max_c) ?? 0, (num(a.day.uv_index_max) ?? 0) * 4)
+    Math.max(num(b.day.temp_max_c) ?? 0, (num(b.day.apparent_temperature_max) ?? 0) * 0.9, (num(b.day.uv_index_max) ?? 0) * 4) -
+    Math.max(num(a.day.temp_max_c) ?? 0, (num(a.day.apparent_temperature_max) ?? 0) * 0.9, (num(a.day.uv_index_max) ?? 0) * 4)
   );
   if (heatCandidates.length) {
     const { loc, day, index } = heatCandidates[0];
     const air = num(day.temp_max_c);
     const uv = num(day.uv_index_max);
+    const feels = num(day.apparent_temperature_max);
     const isHeat = air != null && air >= 35;
+    const isHumidHeat = !isHeat && air != null && feels != null && air >= 32 && feels >= 38;
     insights.push({
       tone: air != null && air >= 37 ? "watch" : "info",
-      label: isHeat ? "Nắng nóng" : "UV cao",
+      label: isHeat ? "Nắng nóng" : isHumidHeat ? "Oi nóng" : "UV cao",
       title: isHeat
         ? `${loc.name}: nắng nóng ${air.toFixed(0)}°C ${when[index] ?? "sắp tới"}`
-        : `${loc.name}: UV rất cao ${when[index] ?? "sắp tới"}`,
-      text: `${uv == null ? "Chưa có UV" : `UV đỉnh ${uv.toFixed(1)}`}${air == null ? "" : `, nhiệt độ tối đa ${air.toFixed(1)}°C`}. Hạn chế hoạt động 11–15h, bổ sung nước và che chắn cho người già/trẻ nhỏ.`,
+        : isHumidHeat
+          ? `${loc.name}: cảm giác oi nóng ${when[index] ?? "sắp tới"}`
+          : `${loc.name}: UV rất cao ${when[index] ?? "sắp tới"}`,
+      text: `${uv == null ? "Chưa có UV" : `UV đỉnh ${uv.toFixed(1)}`}${air == null ? "" : `, nhiệt độ tối đa ${air.toFixed(1)}°C`}${feels == null ? "" : `, cảm giác như ${feels.toFixed(1)}°C`}. Hạn chế hoạt động 11–15h, bổ sung nước và che chắn cho người già/trẻ nhỏ.`,
     });
   }
 
