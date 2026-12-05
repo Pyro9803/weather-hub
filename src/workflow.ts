@@ -8,7 +8,7 @@ import {
   insertNewAlerts,
   markAlertNotified,
   updateAlertAiSummary,
-  updateLocationWeather,
+  updateLocationWeatherBatch,
 } from "./db";
 import {
   fetchGdacsAlerts,
@@ -100,17 +100,31 @@ export class WeatherHubWorkflow extends WorkflowEntrypoint<Env, ScanWorkflowPara
           try {
             results = await fetchLocationsWeatherAndAlertsBatch(locations);
           } catch (batchError) {
+            const batchMessage = batchError instanceof Error ? batchError.message : String(batchError);
             console.error(
               JSON.stringify({
                 event: "batched_location_weather_failed",
                 runId,
-                error: batchError instanceof Error ? batchError.message : String(batchError),
+                error: batchMessage,
               }),
             );
-            // Fall back to small parallel batches if Open-Meteo rejects a multi-coordinate request.
-            for (let i = 0; i < locations.length; i += 4) {
+            const canFallback = /HTTP 4\d\d|payloads for/.test(batchMessage);
+            if (!canFallback) throw batchError;
+            // Cap the fallback: individual calls cost 3 subrequests per city and can otherwise
+            // exceed the Workers Free 50-subrequest cap during retries.
+            const fallbackLocations = locations.slice(0, 8);
+            if (locations.length > fallbackLocations.length) {
+              console.error(
+                JSON.stringify({
+                  event: "location_weather_fallback_capped",
+                  runId,
+                  skippedLocations: locations.length - fallbackLocations.length,
+                }),
+              );
+            }
+            for (let i = 0; i < fallbackLocations.length; i += 4) {
               const chunk = await Promise.all(
-                locations.slice(i, i + 4).map(async (loc) => {
+                fallbackLocations.slice(i, i + 4).map(async (loc) => {
                   try {
                     const result = await fetchLocationWeatherAndAlerts(loc);
                     return { location: loc, ...result };
@@ -131,16 +145,24 @@ export class WeatherHubWorkflow extends WorkflowEntrypoint<Env, ScanWorkflowPara
             }
           }
 
-          await Promise.all(
-            results.map((result) =>
-              updateLocationWeather(
-                this.env.DB,
-                result.location.id,
-                JSON.stringify(result.snapshot),
-                result.snapshot.updated_at,
-              ),
-            ),
-          );
+          try {
+            await updateLocationWeatherBatch(
+              this.env.DB,
+              results.map((result) => ({
+                id: result.location.id,
+                snapshotJson: JSON.stringify(result.snapshot),
+                checkedAt: result.snapshot.updated_at,
+              })),
+            );
+          } catch (err) {
+            console.error(
+              JSON.stringify({
+                event: "location_weather_snapshot_write_failed",
+                runId,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
+          }
           return results.flatMap((result) => result.alerts);
         },
       );

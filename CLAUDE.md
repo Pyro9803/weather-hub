@@ -45,7 +45,7 @@ Code, API messages, docs and Telegram templates are in English. The web UI (`pub
 
 ## Free plan limits
 
-Each enabled location costs 3 outgoing fetches per scan, all in one step, against a limit of 50 external subrequests. Scans use 8 Workflow steps each, of 3,000 per day. CPU is the tight limit: 10 ms per Workflow invocation/step, while about 37–44 ms median per Workflow invocation was measured on 2026-12-01/02, so avoid adding CPU-heavy work to the Workflow.
+Location weather normally costs 3 batched outgoing fetches per scan (weather, air quality and flood, all multi-coordinate), against a limit of 50 external subrequests. If a batch is rejected, a capped per-city fallback can cost up to 3 fetches per city. Scans use 8 Workflow steps each, of 3,000 per day. CPU is the tight limit: 10 ms per Workflow invocation/step, while about 37–44 ms median per Workflow invocation was measured on 2026-12-01/02, so avoid adding CPU-heavy work to the Workflow.
 
 ## Secrets
 

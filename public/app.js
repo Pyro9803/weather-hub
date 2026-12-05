@@ -119,7 +119,10 @@ function loadScriptOnce(src) {
         script.src = src;
         script.crossOrigin = "";
         script.onload = resolve;
-        script.onerror = () => reject(new Error("Không tải được thư viện biểu đồ"));
+        script.onerror = () => {
+          loadScriptOnce.cache.delete(src);
+          reject(new Error("Không tải được thư viện biểu đồ"));
+        };
         document.head.append(script);
       }),
     );
@@ -161,7 +164,8 @@ async function initMap() {
       try {
         await loadScriptOnce("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");
       } catch {
-        document.getElementById("status-summary").textContent = "Không tải được bản đồ nền.";
+        state.mapPromise = null;
+        showToast("Không tải được bản đồ nền.", "error");
         return;
       }
     }
@@ -248,93 +252,150 @@ function renderExpertInsights() {
     return;
   }
 
-  const severeLocal = state.alerts.filter(
-    (a) => isLocalAlert(a) && (a.severity === "CRITICAL" || a.severity === "HIGH"),
-  );
-  const wettest = locations.flatMap((loc) =>
+  const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  const toneRank = { critical: 4, watch: 3, info: 2, good: 1 };
+  const entries = locations.flatMap((loc) =>
     (loc.weather.daily_forecast ?? []).slice(0, 3).map((day, index) => ({ loc, day, index })),
-  ).sort((a, b) =>
-    (b.day.precipitation_sum_mm * ((b.day.precipitation_probability_max ?? 50) / 100)) -
-    (a.day.precipitation_sum_mm * ((a.day.precipitation_probability_max ?? 50) / 100))
-  )[0];
-  const hottest = locations.reduce((a, b) =>
-    a.weather.apparent_temperature_c > b.weather.apparent_temperature_c ? a : b,
   );
-  const windiest = locations.reduce((a, b) =>
-    Math.max(a.weather.wind_gusts_kmh, a.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0) >
-    Math.max(b.weather.wind_gusts_kmh, b.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0) ? a : b,
-  );
-  const dirtiest = locations.filter((l) => l.weather.us_aqi != null).sort((a, b) => b.weather.us_aqi - a.weather.us_aqi)[0];
-  const riverRisk = locations.map((loc) => {
-    const cur = loc.weather.river_discharge_m3s;
-    const max = loc.weather.river_discharge_max_m3s;
-    return cur && max ? { loc, ratio: max / cur, max } : null;
-  }).filter(Boolean).sort((a, b) => b.ratio - a.ratio)[0];
-
+  const when = ["hôm nay", "ngày mai", "ngày kia"];
   const insights = [];
+
+  const severeCutoff = Date.now() - 48 * 3600 * 1000;
+  const severeLocal = state.alerts.filter((a) => {
+    const ts = Date.parse(a.detected_at ?? "");
+    return isLocalAlert(a) &&
+      (a.severity === "CRITICAL" || a.severity === "HIGH") &&
+      Number.isFinite(ts) && ts >= severeCutoff;
+  });
   if (severeLocal.length) {
     insights.push({
       tone: "critical",
       label: "Cảnh báo",
-      title: `${severeLocal.length} bản tin cần theo dõi sát`,
-      text: "Ưu tiên bản tin NCHMF/GDACS mức nguy hiểm; kiểm tra lộ trình, nguồn điện và phương án liên lạc dự phòng.",
-    });
-  }
-  if (wettest && (wettest.day.precipitation_sum_mm >= 20 || (wettest.day.precipitation_probability_max ?? 0) >= 70)) {
-    const when = ["hôm nay", "ngày mai", "ngày kia"][wettest.index];
-    insights.push({
-      tone: wettest.day.precipitation_sum_mm >= 50 ? "watch" : "info",
-      label: "Mưa",
-      title: `${wettest.loc.name}: mưa đáng chú ý ${when}`,
-      text: `${wettest.day.precipitation_sum_mm.toFixed(1)} mm, xác suất tối đa ${Math.round(wettest.day.precipitation_probability_max ?? 0)}%. Tránh đồ đạc dưới tầng thấp và kiểm tra thoát nước trước đợt mưa.`,
-    });
-  }
-  if (riverRisk && riverRisk.ratio >= 1.25) {
-    insights.push({
-      tone: "watch",
-      label: "Lũ",
-      title: `${riverRisk.loc.name}: dòng chảy có xu hướng tăng`,
-      text: `Đỉnh dự báo gấp khoảng ${riverRisk.ratio.toFixed(1)} lần hiện tại. Theo dõi thêm mưa upstream và cảnh báo chính thức trước khi qua các vùng trũng.`,
-    });
-  }
-  const heat = hottest.weather.apparent_temperature_c;
-  const uvMax = Math.max(...locations.flatMap((l) => (l.weather.daily_forecast ?? []).map((d) => d.uv_index_max ?? 0)));
-  if (heat >= 34 || uvMax >= 6) {
-    insights.push({
-      tone: heat >= 38 ? "watch" : "info",
-      label: "Nắng nóng",
-      title: `${hottest.name}: cảm giác nóng ${heat.toFixed(0)}°C`,
-      text: `UV đỉnh ${uvMax ? uvMax.toFixed(1) : "chưa có"}. Hạn chế hoạt động 11–15h, bổ sung nước và ưu tiên bóng mát cho người già/trẻ nhỏ.`,
-    });
-  }
-  if (dirtiest && dirtiest.weather.us_aqi >= 101) {
-    insights.push({
-      tone: dirtiest.weather.us_aqi >= 151 ? "watch" : "info",
-      label: "Không khí",
-      title: `${dirtiest.name}: AQI ${Math.round(dirtiest.weather.us_aqi)}`,
-      text: `PM2.5 ${dirtiest.weather.pm2_5?.toFixed(1) ?? "chưa có"} µg/m³. Người nhạy cảm nên giảm vận động ngoài trời và đeo khẩu trang lọc bụi mịn.`,
-    });
-  }
-  const gust = Math.max(windiest.weather.wind_gusts_kmh, windiest.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0);
-  if (gust >= 40) {
-    insights.push({
-      tone: gust >= 60 ? "watch" : "info",
-      label: "Gió",
-      title: `${windiest.name}: giật tới ${gust.toFixed(0)} km/h`,
-      text: "Gia cố vật dụng ngoài trời, tránh đỗ xe dưới cây lớn/bảng quảng cáo và cẩn thận khi qua cầu hoặc vùng ven biển.",
-    });
-  }
-  if (!insights.length) {
-    const calm = locations.reduce((a, b) => a.weather.temperature_c < b.weather.temperature_c ? a : b);
-    insights.push({
-      tone: "good",
-      label: "Tổng quan",
-      title: "Điều kiện hiện tại tương đối thuận lợi",
-      text: `${calm.name} đang mát nhất (${calm.weather.temperature_c.toFixed(1)}°C). Không thấy tín hiệu mưa lũ, nắng nóng, gió mạnh hay ô nhiễm vượt ngưỡng trong dữ liệu mới nhất.`,
+      title: `${severeLocal.length} bản tin 48 giờ qua cần theo dõi sát`,
+      text: "Ưu tiên bản tin chính thức mức nguy hiểm; kiểm tra lộ trình, nguồn điện và phương án liên lạc dự phòng.",
     });
   }
 
-  box.innerHTML = insights.slice(0, 4).map((item) => `
+  const rainCandidates = entries.filter(({ day }) => {
+    const sum = num(day.precipitation_sum_mm) ?? 0;
+    const prob = num(day.precipitation_probability_max);
+    return sum >= 50 || (sum >= 16 && (prob == null || prob >= 40));
+  }).sort((a, b) => (num(b.day.precipitation_sum_mm) ?? 0) - (num(a.day.precipitation_sum_mm) ?? 0));
+  if (rainCandidates.length) {
+    const { loc, day, index } = rainCandidates[0];
+    const sum = num(day.precipitation_sum_mm) ?? 0;
+    const prob = num(day.precipitation_probability_max);
+    const rainClass = sum > 100 ? "mưa rất to" : sum >= 50 ? "mưa to" : "mưa vừa";
+    const others = rainCandidates.length > 1 ? ` ${rainCandidates.length - 1} địa điểm khác cũng có tín hiệu tương tự.` : "";
+    insights.push({
+      tone: sum >= 50 ? "watch" : "info",
+      label: "Mưa",
+      title: `${loc.name}: ${rainClass} ${when[index] ?? "sắp tới"}`,
+      text: `Dự báo ${sum.toFixed(1)} mm${prob == null ? "" : `, xác suất có mưa tối đa ${Math.round(prob)}%`}. ${sum >= 50 ? "Theo dõi ngập cục bộ, hạn chế đồ đạc dưới tầng thấp và kiểm tra thoát nước." : "Mang áo mưa và theo dõi thêm nếu cường độ tăng."}${others}`,
+    });
+  }
+
+  const riverCandidates = locations.map((loc) => {
+    const series = (loc.weather.river_discharge_daily_m3s ?? []).map(num);
+    const current = series[0];
+    const future = series.slice(1, 3).filter((v) => v != null);
+    const peak = future.length ? Math.max(...future) : null;
+    if (current == null || peak == null) return null;
+    const rise = peak - current;
+    return peak >= Math.max(50, current * 1.4) && rise >= 20 ? { loc, current, peak, rise } : null;
+  }).filter(Boolean).sort((a, b) => b.rise - a.rise);
+  if (riverCandidates.length) {
+    const { loc, current, peak } = riverCandidates[0];
+    insights.push({
+      tone: "watch",
+      label: "Sông",
+      title: `${loc.name}: lưu lượng mô hình có xu hướng tăng`,
+      text: `Dự báo tăng từ khoảng ${current.toFixed(0)} lên ${peak.toFixed(0)} m³/s trong 1–2 ngày tới. Đây là tín hiệu mô hình, không phải cảnh báo lũ chính thức; theo dõi mưa thượng nguồn và bản tin địa phương.`,
+    });
+  }
+
+  const heatCandidates = entries.slice().filter(({ day }) => {
+    const air = num(day.temp_max_c) ?? -Infinity;
+    const uv = num(day.uv_index_max) ?? -Infinity;
+    return air >= 35 || uv >= 8;
+  }).sort((a, b) =>
+    Math.max(num(b.day.temp_max_c) ?? 0, (num(b.day.uv_index_max) ?? 0) * 4) -
+    Math.max(num(a.day.temp_max_c) ?? 0, (num(a.day.uv_index_max) ?? 0) * 4)
+  );
+  if (heatCandidates.length) {
+    const { loc, day, index } = heatCandidates[0];
+    const air = num(day.temp_max_c);
+    const uv = num(day.uv_index_max);
+    const isHeat = air != null && air >= 35;
+    insights.push({
+      tone: air != null && air >= 37 ? "watch" : "info",
+      label: isHeat ? "Nắng nóng" : "UV cao",
+      title: isHeat
+        ? `${loc.name}: nắng nóng ${air.toFixed(0)}°C ${when[index] ?? "sắp tới"}`
+        : `${loc.name}: UV rất cao ${when[index] ?? "sắp tới"}`,
+      text: `${uv == null ? "Chưa có UV" : `UV đỉnh ${uv.toFixed(1)}`}${air == null ? "" : `, nhiệt độ tối đa ${air.toFixed(1)}°C`}. Hạn chế hoạt động 11–15h, bổ sung nước và che chắn cho người già/trẻ nhỏ.`,
+    });
+  }
+
+  const coldCandidates = entries.filter(({ day }) => (num(day.temp_min_c) ?? Infinity) <= 15)
+    .sort((a, b) => (num(a.day.temp_min_c) ?? 99) - (num(b.day.temp_min_c) ?? 99));
+  if (coldCandidates.length) {
+    const { loc, day, index } = coldCandidates[0];
+    const min = num(day.temp_min_c) ?? 15;
+    insights.push({
+      tone: min <= 13 ? "watch" : "info",
+      label: "Rét",
+      title: `${loc.name}: ${min <= 13 ? "rét hại" : "rét đậm"} ${when[index] ?? "sắp tới"}`,
+      text: `Nhiệt độ thấp nhất khoảng ${min.toFixed(1)}°C. Giữ ấm cho người già, trẻ nhỏ và vật nuôi; chú ý sương muối hoặc mưa nhỏ kèm gió bắc.`,
+    });
+  }
+
+  const aqiCandidates = locations.filter((loc) => (num(loc.weather.us_aqi) ?? 0) >= 101)
+    .sort((a, b) => (num(b.weather.us_aqi) ?? 0) - (num(a.weather.us_aqi) ?? 0));
+  if (aqiCandidates.length) {
+    const worst = aqiCandidates[0];
+    const aqi = Math.round(num(worst.weather.us_aqi) ?? 0);
+    const others = aqiCandidates.length > 1 ? ` ${aqiCandidates.length - 1} địa điểm khác cũng xấu.` : "";
+    insights.push({
+      tone: aqi >= 151 ? "watch" : "info",
+      label: "Không khí",
+      title: `${worst.name}: AQI ${aqi}`,
+      text: `PM2.5 ${worst.weather.pm2_5?.toFixed?.(1) ?? "chưa có"} µg/m³. ${aqi >= 151 ? "Mọi người nên giảm vận động ngoài trời" : "Người nhạy cảm nên giảm vận động ngoài trời"} và cân nhắc khẩu trang lọc bụi mịn.${others}`,
+    });
+  }
+
+  const windCandidates = locations.map((loc) => {
+    const forecastPeak = Math.max(0, ...(loc.weather.daily_forecast ?? []).slice(0, 3).map((d) => num(d.wind_gusts_max_kmh) ?? 0));
+    const peak = Math.max(num(loc.weather.wind_gusts_kmh) ?? 0, forecastPeak);
+    const threshold = Math.max(50, num(loc.thresholds?.wind_threshold_kmh) ?? 50);
+    return peak >= threshold ? { loc, peak } : null;
+  }).filter(Boolean).sort((a, b) => b.peak - a.peak);
+  if (windCandidates.length) {
+    const { loc, peak } = windCandidates[0];
+    insights.push({
+      tone: peak >= 75 ? "watch" : "info",
+      label: "Gió",
+      title: `${loc.name}: giật tới ${peak.toFixed(0)} km/h`,
+      text: "Gia cố vật dụng ngoài trời, tránh đỗ xe dưới cây lớn/bảng quảng cáo và cẩn thận khi qua cầu hoặc vùng ven biển.",
+    });
+  }
+
+  if (!insights.length) {
+    const missing = locations.some((loc) => loc.weather.us_aqi == null || !(loc.weather.river_discharge_daily_m3s ?? []).length);
+    insights.push({
+      tone: "good",
+      label: "Tổng quan",
+      title: "Chưa thấy tín hiệu vượt ngưỡng đáng chú ý",
+      text: missing
+        ? "Kết luận chỉ dựa trên dữ liệu hiện có; một số nguồn AQI hoặc lưu lượng sông đang thiếu."
+        : "Trong dữ liệu mới nhất chưa có tín hiệu mưa to, nắng nóng, rét đậm, gió mạnh hay ô nhiễm vượt ngưỡng.",
+    });
+  }
+
+  box.innerHTML = insights
+    .sort((a, b) => (toneRank[b.tone] ?? 0) - (toneRank[a.tone] ?? 0))
+    .slice(0, 4)
+    .map((item) => `
     <article class="insight-card ${escapeHtml(item.tone)}">
       <span>${escapeHtml(item.label)}</span>
       <h3>${escapeHtml(item.title)}</h3>
@@ -632,6 +693,10 @@ function renderHistory() {
       ? ""
       : "Đang tải…";
   if (!view?.data) return;
+  if (typeof uPlot === "undefined") {
+    status.textContent = "Đang tải thư viện biểu đồ…";
+    return;
+  }
 
   const forecast = hist.range === "48h";
   const days = hist.range === "7d" ? 7 : 30;
@@ -724,7 +789,8 @@ async function openHistory(locId) {
   Object.assign(hist, { loc, cache: {} });
   document.getElementById("modal-history-title").textContent = loc.name;
   document.getElementById("modal-history").showModal();
-  document.getElementById("history-status").textContent = "Đang tải thư viện biểu đồ…";
+  document.getElementById("history-status").textContent = "Đang tải biểu đồ…";
+  ensureViewData();
   try {
     await loadScriptOnce("https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js");
     renderHistory();
@@ -839,11 +905,15 @@ async function loadOverview() {
 
   document.getElementById("last-updated-text").textContent = `Cập nhật ${formatTimestamp(data.serverTime)}`;
   renderSummary();
-  renderExpertInsights();
   renderCities();
   renderAlerts();
   renderRuns();
   renderMap();
+  try {
+    renderExpertInsights();
+  } catch (err) {
+    console.error("expert_insights_render_failed", err);
+  }
 }
 
 async function triggerScan() {

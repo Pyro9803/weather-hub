@@ -45,6 +45,7 @@ export interface LocationWeatherSnapshot {
   uv_index: number | null;
   river_discharge_m3s: number | null;
   river_discharge_max_m3s: number | null;
+  river_discharge_daily_m3s?: Array<number | null>;
   daily_forecast: Array<{
     date: string;
     weather_code: number;
@@ -54,6 +55,7 @@ export interface LocationWeatherSnapshot {
     precipitation_sum_mm: number;
     precipitation_probability_max?: number | null;
     uv_index_max?: number | null;
+    apparent_temperature_max?: number | null;
     wind_gusts_max_kmh: number;
   }>;
   updated_at: string;

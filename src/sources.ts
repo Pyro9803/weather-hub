@@ -391,6 +391,7 @@ interface OpenMeteoForecastResponse {
     precipitation_sum?: number[];
     precipitation_probability_max?: Array<number | null>;
     uv_index_max?: Array<number | null>;
+    apparent_temperature_max?: Array<number | null>;
     wind_gusts_10m_max?: number[];
   };
 }
@@ -432,6 +433,7 @@ function buildLocationWeatherResult(
       precipitation_sum_mm: daily.precipitation_sum?.[idx] ?? 0,
       precipitation_probability_max: daily.precipitation_probability_max?.[idx] ?? null,
       uv_index_max: daily.uv_index_max?.[idx] ?? null,
+      apparent_temperature_max: daily.apparent_temperature_max?.[idx] ?? null,
       wind_gusts_max_kmh: daily.wind_gusts_10m_max?.[idx] ?? 0,
     };
   });
@@ -455,6 +457,7 @@ function buildLocationWeatherResult(
     uv_index: aqiData?.current?.uv_index ?? null,
     river_discharge_m3s: floodData?.daily?.river_discharge?.[0] ?? null,
     river_discharge_max_m3s: floodData?.daily?.river_discharge_max?.[0] ?? null,
+    river_discharge_daily_m3s: floodData?.daily?.river_discharge?.slice(0, 3) ?? [],
     daily_forecast: dailyForecast,
     updated_at: nowIso,
   };
@@ -561,7 +564,7 @@ function openMeteoUrls(latitude: string, longitude: string) {
     weather:
       `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
       `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m` +
-      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,wind_gusts_10m_max` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,precipitation_probability_max,uv_index_max,wind_gusts_10m_max` +
       `&timezone=auto&forecast_days=3`,
     aqi:
       `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}` +

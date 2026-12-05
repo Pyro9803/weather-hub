@@ -70,6 +70,17 @@ export async function updateLocationWeather(
     .run();
 }
 
+export async function updateLocationWeatherBatch(
+  db: D1Database,
+  updates: Array<{ id: string; snapshotJson: string; checkedAt: string }>,
+): Promise<void> {
+  if (updates.length === 0) return;
+  const sql = "UPDATE monitored_locations SET last_weather_json = ?, last_checked_at = ? WHERE id = ?";
+  await db.batch(
+    updates.map((update) => db.prepare(sql).bind(update.snapshotJson, update.checkedAt, update.id)),
+  );
+}
+
 export async function insertNewAlerts(
   db: D1Database,
   candidates: AlertCandidate[],
@@ -77,14 +88,12 @@ export async function insertNewAlerts(
   if (candidates.length === 0) return [];
 
   const inserted: StoredAlert[] = [];
-  const statement = db.prepare(
-    `INSERT OR IGNORE INTO alerts
+  const insertSql = `INSERT OR IGNORE INTO alerts
       (id, source, category, severity, title, region_or_location, raw_summary, source_url, lat, lon, detected_at, notified_telegram)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-  );
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`;
   const results = await db.batch(
     candidates.map((c) =>
-      statement.bind(
+      db.prepare(insertSql).bind(
         c.id,
         c.source,
         c.category,
