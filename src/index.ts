@@ -1,5 +1,6 @@
 import { summarizeAlertWithAi } from "./ai";
 import {
+  getActiveScanRunId,
   getAppSettings,
   getLocations,
   listAlerts,
@@ -173,8 +174,13 @@ async function handleApiRequest(
         lat?: number;
         lon?: number;
       };
-      if (!body.name || typeof body.lat !== "number" || typeof body.lon !== "number") {
-        return jsonResponse({ error: "Missing city name or coordinates." }, 400);
+      if (
+        !body.name ||
+        typeof body.lat !== "number" ||
+        typeof body.lon !== "number" ||
+        !(Math.abs(body.lat) <= 90 && Math.abs(body.lon) <= 180)
+      ) {
+        return jsonResponse({ error: "Missing or invalid city name or coordinates." }, 400);
       }
       const slug =
         (body.id && body.id.replace(/[^a-z0-9-_]/gi, "").toLowerCase()) ||
@@ -252,6 +258,10 @@ async function handleApiRequest(
     }
 
     if (path === "/api/scan" && method === "POST") {
+      const activeRunId = await getActiveScanRunId(env.DB);
+      if (activeRunId) {
+        return jsonResponse({ instanceId: activeRunId, status: "already-running" }, 202);
+      }
       const instance = await env.SCAN_WORKFLOW.create({
         params: {
           triggerType: "manual",
@@ -472,14 +482,23 @@ async function handleApiRequest(
               }
             }
           } else if (cmd === "/scan") {
-            const inst = await env.SCAN_WORKFLOW.create({
-              params: { triggerType: "telegram", requestedAt: new Date().toISOString() },
-            });
-            await sendTelegramMessage(
-              botToken,
-              String(chatId),
-              `🔄 Started a new Weather Hub scan workflow (ID: <code>${inst.id}</code>).`,
-            );
+            const activeRunId = await getActiveScanRunId(env.DB);
+            if (activeRunId) {
+              await sendTelegramMessage(
+                botToken,
+                String(chatId),
+                `ℹ️ A scan is already running (ID: <code>${activeRunId}</code>).`,
+              );
+            } else {
+              const inst = await env.SCAN_WORKFLOW.create({
+                params: { triggerType: "telegram", requestedAt: new Date().toISOString() },
+              });
+              await sendTelegramMessage(
+                botToken,
+                String(chatId),
+                `🔄 Started a new Weather Hub scan workflow (ID: <code>${inst.id}</code>).`,
+              );
+            }
           }
         })(),
       );
@@ -520,6 +539,11 @@ export default {
   ): Promise<void> {
     ctx.waitUntil(
       (async () => {
+        const activeRunId = await getActiveScanRunId(env.DB);
+        if (activeRunId) {
+          console.log(JSON.stringify({ event: "cron_workflow_skipped", activeRunId }));
+          return;
+        }
         const instance = await env.SCAN_WORKFLOW.create({
           params: {
             triggerType: "cron",

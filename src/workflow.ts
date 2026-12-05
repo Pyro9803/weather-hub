@@ -8,13 +8,15 @@ import {
   insertNewAlerts,
   markAlertNotified,
   updateAlertAiSummary,
-  updateLocationWeather,
+  updateLocationWeatherBatch,
 } from "./db";
 import {
   fetchGdacsAlerts,
   fetchLocationWeatherAndAlerts,
+  fetchLocationsWeatherAndAlertsBatch,
   fetchNchmfAlerts,
   fetchUsgsEarthquakes,
+  type LocationWeatherBatchResult,
 } from "./sources";
 import { formatAlertTelegramHtml, sendTelegramMessage } from "./telegram";
 import {
@@ -94,29 +96,74 @@ export class WeatherHubWorkflow extends WorkflowEntrypoint<Env, ScanWorkflowPara
         "fetch-monitored-locations-weather",
         STEP_RETRY_CONFIG,
         async () => {
-          const collected: AlertCandidate[] = [];
-          for (const loc of locations) {
-            try {
-              const { snapshot, alerts } = await fetchLocationWeatherAndAlerts(loc);
-              await updateLocationWeather(
-                this.env.DB,
-                loc.id,
-                JSON.stringify(snapshot),
-                snapshot.updated_at,
-              );
-              collected.push(...alerts);
-            } catch (err) {
+          let results: LocationWeatherBatchResult[] = [];
+          try {
+            results = await fetchLocationsWeatherAndAlertsBatch(locations);
+          } catch (batchError) {
+            const batchMessage = batchError instanceof Error ? batchError.message : String(batchError);
+            console.error(
+              JSON.stringify({
+                event: "batched_location_weather_failed",
+                runId,
+                error: batchMessage,
+              }),
+            );
+            const canFallback = /HTTP 4\d\d|payloads for/.test(batchMessage);
+            if (!canFallback) throw batchError;
+            // Cap the fallback: individual calls cost 3 subrequests per city and can otherwise
+            // exceed the Workers Free 50-subrequest cap during retries.
+            const fallbackLocations = locations.slice(0, 8);
+            if (locations.length > fallbackLocations.length) {
               console.error(
                 JSON.stringify({
-                  event: "location_weather_failed",
+                  event: "location_weather_fallback_capped",
                   runId,
-                  locationId: loc.id,
-                  error: err instanceof Error ? err.message : String(err),
+                  skippedLocations: locations.length - fallbackLocations.length,
                 }),
               );
             }
+            for (let i = 0; i < fallbackLocations.length; i += 4) {
+              const chunk = await Promise.all(
+                fallbackLocations.slice(i, i + 4).map(async (loc) => {
+                  try {
+                    const result = await fetchLocationWeatherAndAlerts(loc);
+                    return { location: loc, ...result };
+                  } catch (err) {
+                    console.error(
+                      JSON.stringify({
+                        event: "location_weather_failed",
+                        runId,
+                        locationId: loc.id,
+                        error: err instanceof Error ? err.message : String(err),
+                      }),
+                    );
+                    return null;
+                  }
+                }),
+              );
+              results.push(...chunk.filter((result) => result !== null));
+            }
           }
-          return collected;
+
+          try {
+            await updateLocationWeatherBatch(
+              this.env.DB,
+              results.map((result) => ({
+                id: result.location.id,
+                snapshotJson: JSON.stringify(result.snapshot),
+                checkedAt: result.snapshot.updated_at,
+              })),
+            );
+          } catch (err) {
+            console.error(
+              JSON.stringify({
+                event: "location_weather_snapshot_write_failed",
+                runId,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
+          }
+          return results.flatMap((result) => result.alerts);
         },
       );
       sourcesChecked += locations.length;

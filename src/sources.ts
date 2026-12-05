@@ -389,6 +389,9 @@ interface OpenMeteoForecastResponse {
     temperature_2m_max?: number[];
     temperature_2m_min?: number[];
     precipitation_sum?: number[];
+    precipitation_probability_max?: Array<number | null>;
+    uv_index_max?: Array<number | null>;
+    apparent_temperature_max?: Array<number | null>;
     wind_gusts_10m_max?: number[];
   };
 }
@@ -408,41 +411,14 @@ interface OpenMeteoFloodResponse {
   };
 }
 
-/**
- * Fetches current weather, 3-day forecast, Air Quality (US AQI), and River Discharge (Flood API)
- * for a single monitored location, and evaluates local threshold events.
- */
-export async function fetchLocationWeatherAndAlerts(
+type LocationWeatherResult = { snapshot: LocationWeatherSnapshot; alerts: AlertCandidate[] };
+
+function buildLocationWeatherResult(
   loc: MonitoredLocation,
-): Promise<{ snapshot: LocationWeatherSnapshot; alerts: AlertCandidate[] }> {
-  const weatherUrl =
-    `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max` +
-    `&timezone=auto&forecast_days=3`;
-
-  const aqiUrl =
-    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${loc.lat}&longitude=${loc.lon}` +
-    `&current=us_aqi,pm2_5,uv_index`;
-
-  const floodUrl =
-    `https://flood-api.open-meteo.com/v1/flood?latitude=${loc.lat}&longitude=${loc.lon}` +
-    `&daily=river_discharge,river_discharge_max&forecast_days=3`;
-
-  const [weatherRes, aqiRes, floodRes] = await Promise.all([
-    fetch(weatherUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
-    fetch(aqiUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null),
-    fetch(floodUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null),
-  ]);
-
-  if (!weatherRes.ok) {
-    throw new Error(`Open-Meteo Weather for ${loc.name} returned HTTP ${weatherRes.status}`);
-  }
-
-  const weatherData = (await weatherRes.json()) as OpenMeteoForecastResponse;
-  const aqiData = aqiRes?.ok ? ((await aqiRes.json()) as OpenMeteoAqiResponse) : null;
-  const floodData = floodRes?.ok ? ((await floodRes.json()) as OpenMeteoFloodResponse) : null;
-
+  weatherData: OpenMeteoForecastResponse,
+  aqiData: OpenMeteoAqiResponse | null,
+  floodData: OpenMeteoFloodResponse | null,
+): LocationWeatherResult {
   const cur = weatherData.current ?? {};
   const daily = weatherData.daily ?? {};
   const dates = daily.time ?? [];
@@ -455,6 +431,9 @@ export async function fetchLocationWeatherAndAlerts(
       temp_max_c: daily.temperature_2m_max?.[idx] ?? 0,
       temp_min_c: daily.temperature_2m_min?.[idx] ?? 0,
       precipitation_sum_mm: daily.precipitation_sum?.[idx] ?? 0,
+      precipitation_probability_max: daily.precipitation_probability_max?.[idx] ?? null,
+      uv_index_max: daily.uv_index_max?.[idx] ?? null,
+      apparent_temperature_max: daily.apparent_temperature_max?.[idx] ?? null,
       wind_gusts_max_kmh: daily.wind_gusts_10m_max?.[idx] ?? 0,
     };
   });
@@ -478,6 +457,7 @@ export async function fetchLocationWeatherAndAlerts(
     uv_index: aqiData?.current?.uv_index ?? null,
     river_discharge_m3s: floodData?.daily?.river_discharge?.[0] ?? null,
     river_discharge_max_m3s: floodData?.daily?.river_discharge_max?.[0] ?? null,
+    river_discharge_daily_m3s: floodData?.daily?.river_discharge?.slice(0, 3) ?? [],
     daily_forecast: dailyForecast,
     updated_at: nowIso,
   };
@@ -577,4 +557,95 @@ export async function fetchLocationWeatherAndAlerts(
   }
 
   return { snapshot, alerts };
+}
+
+function openMeteoUrls(latitude: string, longitude: string) {
+  return {
+    weather:
+      `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+      `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,precipitation_probability_max,uv_index_max,wind_gusts_10m_max` +
+      `&timezone=auto&forecast_days=3`,
+    aqi:
+      `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}` +
+      `&current=us_aqi,pm2_5,uv_index`,
+    flood:
+      `https://flood-api.open-meteo.com/v1/flood?latitude=${latitude}&longitude=${longitude}` +
+      `&daily=river_discharge,river_discharge_max&forecast_days=3`,
+  };
+}
+
+async function fetchOpenMeteoResponses(latitude: string, longitude: string) {
+  const urls = openMeteoUrls(latitude, longitude);
+  const [weatherRes, aqiRes, floodRes] = await Promise.all([
+    fetch(urls.weather, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetch(urls.aqi, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null),
+    fetch(urls.flood, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch(() => null),
+  ]);
+  if (!weatherRes.ok) {
+    throw new Error(`Open-Meteo Weather returned HTTP ${weatherRes.status}`);
+  }
+  return { weatherRes, aqiRes, floodRes };
+}
+
+/**
+ * Fetches current weather, 3-day forecast, Air Quality (US AQI), and River Discharge (Flood API)
+ * for a single monitored location, and evaluates local threshold events.
+ */
+export async function fetchLocationWeatherAndAlerts(
+  loc: MonitoredLocation,
+): Promise<LocationWeatherResult> {
+  const { weatherRes, aqiRes, floodRes } = await fetchOpenMeteoResponses(String(loc.lat), String(loc.lon));
+  const weatherData = (await weatherRes.json()) as OpenMeteoForecastResponse;
+  const aqiData = aqiRes?.ok ? ((await aqiRes.json()) as OpenMeteoAqiResponse) : null;
+  const floodData = floodRes?.ok ? ((await floodRes.json()) as OpenMeteoFloodResponse) : null;
+  return buildLocationWeatherResult(loc, weatherData, aqiData, floodData);
+}
+
+export type LocationWeatherBatchResult = LocationWeatherResult & { location: MonitoredLocation };
+
+function responseList<T>(payload: T | T[]): T[] {
+  return Array.isArray(payload) ? payload : [payload];
+}
+
+/**
+ * Open-Meteo accepts comma-separated coordinates and returns one payload per
+ * location. Batching cuts external subrequests from 3 per city to 3 per scan,
+ * which keeps larger dashboards comfortably inside the Workers Free subrequest cap.
+ */
+export async function fetchLocationsWeatherAndAlertsBatch(
+  locations: MonitoredLocation[],
+): Promise<LocationWeatherBatchResult[]> {
+  if (locations.length === 0) return [];
+  if (locations.length === 1) {
+    const [loc] = locations;
+    return [{ location: loc, ...(await fetchLocationWeatherAndAlerts(loc)) }];
+  }
+
+  const latitude = locations.map((loc) => loc.lat).join(",");
+  const longitude = locations.map((loc) => loc.lon).join(",");
+  const { weatherRes, aqiRes, floodRes } = await fetchOpenMeteoResponses(latitude, longitude);
+  const weatherList = responseList(
+    (await weatherRes.json()) as OpenMeteoForecastResponse | OpenMeteoForecastResponse[],
+  );
+  const aqiList = aqiRes?.ok
+    ? responseList((await aqiRes.json()) as OpenMeteoAqiResponse | OpenMeteoAqiResponse[])
+    : [];
+  const floodList = floodRes?.ok
+    ? responseList((await floodRes.json()) as OpenMeteoFloodResponse | OpenMeteoFloodResponse[])
+    : [];
+
+  if (weatherList.length !== locations.length) {
+    throw new Error(`Open-Meteo Weather returned ${weatherList.length} payloads for ${locations.length} locations`);
+  }
+
+  return locations.map((loc, index) => ({
+    location: loc,
+    ...buildLocationWeatherResult(
+      loc,
+      weatherList[index],
+      aqiList[index] ?? null,
+      floodList[index] ?? null,
+    ),
+  }));
 }

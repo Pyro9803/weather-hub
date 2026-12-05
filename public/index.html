@@ -6,10 +6,12 @@
   <title>Weather Hub: thời tiết, không khí và thiên tai</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://basemaps.cartocdn.com" />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@knadh/oat@1.1.0/oat.min.css" crossorigin="" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css" crossorigin="" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css" crossorigin="" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -40,7 +42,20 @@
       </div>
     </section>
 
-    <section>
+    <section class="expert-panel" aria-labelledby="expert-title">
+      <div class="section-head compact">
+        <div>
+          <p class="eyebrow">Góc chuyên gia</p>
+          <h2 id="expert-title">Nhận định chuyên gia</h2>
+        </div>
+        <p class="muted">Phân tích nhanh từ dữ liệu đã tải, không phát sinh lượt gọi AI/API.</p>
+      </div>
+      <div id="expert-insights" class="insight-grid">
+        <article class="insight-card"><h3>Đang phân tích</h3><p>Đợi dữ liệu địa điểm và bản tin mới nhất.</p></article>
+      </div>
+    </section>
+
+    <section class="panel">
       <h2>Địa điểm đang theo dõi</h2>
       <p class="muted section-hint">Bấm vào tên địa điểm để xem dự báo theo giờ và lịch sử 30 ngày.</p>
       <table class="cities">
@@ -62,7 +77,7 @@
       </table>
     </section>
 
-    <section>
+    <section class="panel">
       <div class="section-head">
         <h2>Bản tin</h2>
         <div class="filters">
@@ -182,8 +197,6 @@
 
   <div id="toast" hidden role="status" aria-live="polite"></div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js" crossorigin=""></script>
   <script src="/config.js"></script>
   <script src="/app.js"></script>
 </body>
