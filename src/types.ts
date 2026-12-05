@@ -52,6 +52,8 @@ export interface LocationWeatherSnapshot {
     temp_max_c: number;
     temp_min_c: number;
     precipitation_sum_mm: number;
+    precipitation_probability_max?: number | null;
+    uv_index_max?: number | null;
     wind_gusts_max_kmh: number;
   }>;
   updated_at: string;

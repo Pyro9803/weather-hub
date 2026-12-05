@@ -1,5 +1,6 @@
 import { summarizeAlertWithAi } from "./ai";
 import {
+  getActiveScanRunId,
   getAppSettings,
   getLocations,
   listAlerts,
@@ -252,6 +253,10 @@ async function handleApiRequest(
     }
 
     if (path === "/api/scan" && method === "POST") {
+      const activeRunId = await getActiveScanRunId(env.DB);
+      if (activeRunId) {
+        return jsonResponse({ instanceId: activeRunId, status: "already-running" }, 202);
+      }
       const instance = await env.SCAN_WORKFLOW.create({
         params: {
           triggerType: "manual",
@@ -520,6 +525,11 @@ export default {
   ): Promise<void> {
     ctx.waitUntil(
       (async () => {
+        const activeRunId = await getActiveScanRunId(env.DB);
+        if (activeRunId) {
+          console.log(JSON.stringify({ event: "cron_workflow_skipped", activeRunId }));
+          return;
+        }
         const instance = await env.SCAN_WORKFLOW.create({
           params: {
             triggerType: "cron",

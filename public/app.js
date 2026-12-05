@@ -8,6 +8,7 @@ const state = {
   settings: null,
   telegramStatus: null,
   map: null,
+  mapPromise: null,
   markersLayer: null,
   scanning: false,
 };
@@ -108,6 +109,24 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
+function loadScriptOnce(src) {
+  loadScriptOnce.cache ??= new Map();
+  if (!loadScriptOnce.cache.has(src)) {
+    loadScriptOnce.cache.set(
+      src,
+      new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.crossOrigin = "";
+        script.onload = resolve;
+        script.onerror = () => reject(new Error("Không tải được thư viện biểu đồ"));
+        document.head.append(script);
+      }),
+    );
+  }
+  return loadScriptOnce.cache.get(src);
+}
+
 function formatTimestamp(iso) {
   if (!iso) return "—";
   try {
@@ -135,26 +154,37 @@ function showToast(message, type = "info") {
   }, 5000);
 }
 
-function initMap() {
-  if (state.map || typeof L === "undefined") return;
-  state.map = L.map("vn-map", {
-    center: [16.5, 106.5],
-    zoom: 5,
-    minZoom: 2,
-    worldCopyJump: true,
-    scrollWheelZoom: false,
-    // One finger scrolls the page; two fingers pan and zoom the map.
-    dragging: !matchMedia("(pointer: coarse)").matches,
-  });
-  L.tileLayer(
-    `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
-    { attribution: "&copy; OpenStreetMap contributors, &copy; CARTO", maxZoom: 18 },
-  ).addTo(state.map);
-  state.markersLayer = L.layerGroup().addTo(state.map);
+async function initMap() {
+  if (state.map) return;
+  state.mapPromise ??= (async () => {
+    if (typeof L === "undefined") {
+      try {
+        await loadScriptOnce("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");
+      } catch {
+        document.getElementById("status-summary").textContent = "Không tải được bản đồ nền.";
+        return;
+      }
+    }
+    state.map = L.map("vn-map", {
+      center: [16.5, 106.5],
+      zoom: 5,
+      minZoom: 2,
+      worldCopyJump: true,
+      scrollWheelZoom: false,
+      // One finger scrolls the page; two fingers pan and zoom the map.
+      dragging: !matchMedia("(pointer: coarse)").matches,
+    });
+    L.tileLayer(
+      `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
+      { attribution: "&copy; OpenStreetMap contributors, &copy; CARTO", maxZoom: 18 },
+    ).addTo(state.map);
+    state.markersLayer = L.layerGroup().addTo(state.map);
+  })();
+  await state.mapPromise;
 }
 
-function renderMap() {
-  initMap();
+async function renderMap() {
+  await initMap();
   if (!state.markersLayer) return;
   state.markersLayer.clearLayers();
 
@@ -210,6 +240,108 @@ function renderSummary() {
     `${state.alerts.length} bản tin gần nhất, ${urgent} ở mức nguy hiểm hoặc khẩn cấp`;
 }
 
+function renderExpertInsights() {
+  const box = document.getElementById("expert-insights");
+  const locations = state.locations.filter((l) => l.enabled && l.weather);
+  if (!locations.length) {
+    box.innerHTML = '<article class="insight-card"><h3>Chưa đủ dữ liệu</h3><p>Thêm hoặc bật một địa điểm để nhận nhận định chuyên gia.</p></article>';
+    return;
+  }
+
+  const severeLocal = state.alerts.filter(
+    (a) => isLocalAlert(a) && (a.severity === "CRITICAL" || a.severity === "HIGH"),
+  );
+  const wettest = locations.flatMap((loc) =>
+    (loc.weather.daily_forecast ?? []).slice(0, 3).map((day, index) => ({ loc, day, index })),
+  ).sort((a, b) =>
+    (b.day.precipitation_sum_mm * ((b.day.precipitation_probability_max ?? 50) / 100)) -
+    (a.day.precipitation_sum_mm * ((a.day.precipitation_probability_max ?? 50) / 100))
+  )[0];
+  const hottest = locations.reduce((a, b) =>
+    a.weather.apparent_temperature_c > b.weather.apparent_temperature_c ? a : b,
+  );
+  const windiest = locations.reduce((a, b) =>
+    Math.max(a.weather.wind_gusts_kmh, a.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0) >
+    Math.max(b.weather.wind_gusts_kmh, b.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0) ? a : b,
+  );
+  const dirtiest = locations.filter((l) => l.weather.us_aqi != null).sort((a, b) => b.weather.us_aqi - a.weather.us_aqi)[0];
+  const riverRisk = locations.map((loc) => {
+    const cur = loc.weather.river_discharge_m3s;
+    const max = loc.weather.river_discharge_max_m3s;
+    return cur && max ? { loc, ratio: max / cur, max } : null;
+  }).filter(Boolean).sort((a, b) => b.ratio - a.ratio)[0];
+
+  const insights = [];
+  if (severeLocal.length) {
+    insights.push({
+      tone: "critical",
+      label: "Cảnh báo",
+      title: `${severeLocal.length} bản tin cần theo dõi sát`,
+      text: "Ưu tiên bản tin NCHMF/GDACS mức nguy hiểm; kiểm tra lộ trình, nguồn điện và phương án liên lạc dự phòng.",
+    });
+  }
+  if (wettest && (wettest.day.precipitation_sum_mm >= 20 || (wettest.day.precipitation_probability_max ?? 0) >= 70)) {
+    const when = ["hôm nay", "ngày mai", "ngày kia"][wettest.index];
+    insights.push({
+      tone: wettest.day.precipitation_sum_mm >= 50 ? "watch" : "info",
+      label: "Mưa",
+      title: `${wettest.loc.name}: mưa đáng chú ý ${when}`,
+      text: `${wettest.day.precipitation_sum_mm.toFixed(1)} mm, xác suất tối đa ${Math.round(wettest.day.precipitation_probability_max ?? 0)}%. Tránh đồ đạc dưới tầng thấp và kiểm tra thoát nước trước đợt mưa.`,
+    });
+  }
+  if (riverRisk && riverRisk.ratio >= 1.25) {
+    insights.push({
+      tone: "watch",
+      label: "Lũ",
+      title: `${riverRisk.loc.name}: dòng chảy có xu hướng tăng`,
+      text: `Đỉnh dự báo gấp khoảng ${riverRisk.ratio.toFixed(1)} lần hiện tại. Theo dõi thêm mưa upstream và cảnh báo chính thức trước khi qua các vùng trũng.`,
+    });
+  }
+  const heat = hottest.weather.apparent_temperature_c;
+  const uvMax = Math.max(...locations.flatMap((l) => (l.weather.daily_forecast ?? []).map((d) => d.uv_index_max ?? 0)));
+  if (heat >= 34 || uvMax >= 6) {
+    insights.push({
+      tone: heat >= 38 ? "watch" : "info",
+      label: "Nắng nóng",
+      title: `${hottest.name}: cảm giác nóng ${heat.toFixed(0)}°C`,
+      text: `UV đỉnh ${uvMax ? uvMax.toFixed(1) : "chưa có"}. Hạn chế hoạt động 11–15h, bổ sung nước và ưu tiên bóng mát cho người già/trẻ nhỏ.`,
+    });
+  }
+  if (dirtiest && dirtiest.weather.us_aqi >= 101) {
+    insights.push({
+      tone: dirtiest.weather.us_aqi >= 151 ? "watch" : "info",
+      label: "Không khí",
+      title: `${dirtiest.name}: AQI ${Math.round(dirtiest.weather.us_aqi)}`,
+      text: `PM2.5 ${dirtiest.weather.pm2_5?.toFixed(1) ?? "chưa có"} µg/m³. Người nhạy cảm nên giảm vận động ngoài trời và đeo khẩu trang lọc bụi mịn.`,
+    });
+  }
+  const gust = Math.max(windiest.weather.wind_gusts_kmh, windiest.weather.daily_forecast?.[0]?.wind_gusts_max_kmh ?? 0);
+  if (gust >= 40) {
+    insights.push({
+      tone: gust >= 60 ? "watch" : "info",
+      label: "Gió",
+      title: `${windiest.name}: giật tới ${gust.toFixed(0)} km/h`,
+      text: "Gia cố vật dụng ngoài trời, tránh đỗ xe dưới cây lớn/bảng quảng cáo và cẩn thận khi qua cầu hoặc vùng ven biển.",
+    });
+  }
+  if (!insights.length) {
+    const calm = locations.reduce((a, b) => a.weather.temperature_c < b.weather.temperature_c ? a : b);
+    insights.push({
+      tone: "good",
+      label: "Tổng quan",
+      title: "Điều kiện hiện tại tương đối thuận lợi",
+      text: `${calm.name} đang mát nhất (${calm.weather.temperature_c.toFixed(1)}°C). Không thấy tín hiệu mưa lũ, nắng nóng, gió mạnh hay ô nhiễm vượt ngưỡng trong dữ liệu mới nhất.`,
+    });
+  }
+
+  box.innerHTML = insights.slice(0, 4).map((item) => `
+    <article class="insight-card ${escapeHtml(item.tone)}">
+      <span>${escapeHtml(item.label)}</span>
+      <h3>${escapeHtml(item.title)}</h3>
+      <p>${escapeHtml(item.text)}</p>
+    </article>`).join("");
+}
+
 function renderCities() {
   const tbody = document.getElementById("cities-tbody");
   const enabled = state.locations.filter((l) => l.enabled);
@@ -236,7 +368,9 @@ function renderCities() {
         .map((label, i) => {
           const d = w.daily_forecast?.[i];
           if (!d) return `<td data-label="${label}">–</td>`;
-          return `<td data-label="${label}"><div class="day">${weatherIcon(d.weather_code, d.weather_label)}<div>${Math.round(d.temp_min_c)}–${Math.round(d.temp_max_c)}°<small>${d.precipitation_sum_mm.toFixed(1)} mm</small></div></div></td>`;
+          const rainMeta = `${d.precipitation_sum_mm.toFixed(1)} mm${d.precipitation_probability_max != null ? ` · ${Math.round(d.precipitation_probability_max)}%` : ""}`;
+          const uvMeta = d.uv_index_max != null ? `<small>UV ${d.uv_index_max.toFixed(1)}</small>` : "";
+          return `<td data-label="${label}"><div class="day">${weatherIcon(d.weather_code, d.weather_label)}<div>${Math.round(d.temp_min_c)}–${Math.round(d.temp_max_c)}°<small>${rainMeta}</small>${uvMeta}</div></div></td>`;
         })
         .join("");
       const tempOver = w.temperature_c >= t.temp_high_c || w.temperature_c <= t.temp_low_c;
@@ -584,13 +718,19 @@ function renderHistory() {
   }
 }
 
-function openHistory(locId) {
+async function openHistory(locId) {
   const loc = state.locations.find((l) => l.id === locId);
   if (!loc) return;
   Object.assign(hist, { loc, cache: {} });
   document.getElementById("modal-history-title").textContent = loc.name;
   document.getElementById("modal-history").showModal();
-  renderHistory();
+  document.getElementById("history-status").textContent = "Đang tải thư viện biểu đồ…";
+  try {
+    await loadScriptOnce("https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js");
+    renderHistory();
+  } catch (err) {
+    document.getElementById("history-status").textContent = err.message;
+  }
 }
 
 const TRIGGER_LABELS = { cron: "Tự động", manual: "Thủ công", telegram: "Telegram" };
@@ -699,6 +839,7 @@ async function loadOverview() {
 
   document.getElementById("last-updated-text").textContent = `Cập nhật ${formatTimestamp(data.serverTime)}`;
   renderSummary();
+  renderExpertInsights();
   renderCities();
   renderAlerts();
   renderRuns();
@@ -897,6 +1038,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  renderMap();
   loadOverview().catch((err) => {
     showToast(`Lỗi tải dữ liệu: ${err.message}`, "error");
   });

@@ -13,8 +13,10 @@ import {
 import {
   fetchGdacsAlerts,
   fetchLocationWeatherAndAlerts,
+  fetchLocationsWeatherAndAlertsBatch,
   fetchNchmfAlerts,
   fetchUsgsEarthquakes,
+  type LocationWeatherBatchResult,
 } from "./sources";
 import { formatAlertTelegramHtml, sendTelegramMessage } from "./telegram";
 import {
@@ -94,29 +96,52 @@ export class WeatherHubWorkflow extends WorkflowEntrypoint<Env, ScanWorkflowPara
         "fetch-monitored-locations-weather",
         STEP_RETRY_CONFIG,
         async () => {
-          const collected: AlertCandidate[] = [];
-          for (const loc of locations) {
-            try {
-              const { snapshot, alerts } = await fetchLocationWeatherAndAlerts(loc);
-              await updateLocationWeather(
-                this.env.DB,
-                loc.id,
-                JSON.stringify(snapshot),
-                snapshot.updated_at,
-              );
-              collected.push(...alerts);
-            } catch (err) {
-              console.error(
-                JSON.stringify({
-                  event: "location_weather_failed",
-                  runId,
-                  locationId: loc.id,
-                  error: err instanceof Error ? err.message : String(err),
+          let results: LocationWeatherBatchResult[] = [];
+          try {
+            results = await fetchLocationsWeatherAndAlertsBatch(locations);
+          } catch (batchError) {
+            console.error(
+              JSON.stringify({
+                event: "batched_location_weather_failed",
+                runId,
+                error: batchError instanceof Error ? batchError.message : String(batchError),
+              }),
+            );
+            // Fall back to small parallel batches if Open-Meteo rejects a multi-coordinate request.
+            for (let i = 0; i < locations.length; i += 4) {
+              const chunk = await Promise.all(
+                locations.slice(i, i + 4).map(async (loc) => {
+                  try {
+                    const result = await fetchLocationWeatherAndAlerts(loc);
+                    return { location: loc, ...result };
+                  } catch (err) {
+                    console.error(
+                      JSON.stringify({
+                        event: "location_weather_failed",
+                        runId,
+                        locationId: loc.id,
+                        error: err instanceof Error ? err.message : String(err),
+                      }),
+                    );
+                    return null;
+                  }
                 }),
               );
+              results.push(...chunk.filter((result) => result !== null));
             }
           }
-          return collected;
+
+          await Promise.all(
+            results.map((result) =>
+              updateLocationWeather(
+                this.env.DB,
+                result.location.id,
+                JSON.stringify(result.snapshot),
+                result.snapshot.updated_at,
+              ),
+            ),
+          );
+          return results.flatMap((result) => result.alerts);
         },
       );
       sourcesChecked += locations.length;

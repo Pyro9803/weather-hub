@@ -77,14 +77,14 @@ export async function insertNewAlerts(
   if (candidates.length === 0) return [];
 
   const inserted: StoredAlert[] = [];
-  for (const c of candidates) {
-    const res = await db
-      .prepare(
-        `INSERT OR IGNORE INTO alerts
-          (id, source, category, severity, title, region_or_location, raw_summary, source_url, lat, lon, detected_at, notified_telegram)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-      )
-      .bind(
+  const statement = db.prepare(
+    `INSERT OR IGNORE INTO alerts
+      (id, source, category, severity, title, region_or_location, raw_summary, source_url, lat, lon, detected_at, notified_telegram)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+  );
+  const results = await db.batch(
+    candidates.map((c) =>
+      statement.bind(
         c.id,
         c.source,
         c.category,
@@ -96,10 +96,12 @@ export async function insertNewAlerts(
         c.lat,
         c.lon,
         c.detected_at,
-      )
-      .run();
+      ),
+    ),
+  );
 
-    if ((res.meta?.changes ?? 0) > 0) {
+  candidates.forEach((c, index) => {
+    if ((results[index]?.meta?.changes ?? 0) > 0) {
       inserted.push({
         ...c,
         ai_summary: null,
@@ -108,7 +110,7 @@ export async function insertNewAlerts(
         notified_at: null,
       });
     }
-  }
+  });
   return inserted;
 }
 
@@ -202,6 +204,20 @@ export async function finishScanRun(
       id,
     )
     .run();
+}
+
+export async function getActiveScanRunId(
+  db: D1Database,
+  maxAgeMinutes = 20,
+): Promise<string | null> {
+  const cutoff = new Date(Date.now() - maxAgeMinutes * 60_000).toISOString();
+  const row = await db
+    .prepare(
+      "SELECT id FROM scan_runs WHERE status = 'running' AND started_at >= ? ORDER BY started_at DESC LIMIT 1",
+    )
+    .bind(cutoff)
+    .first<{ id: string }>();
+  return row?.id ?? null;
 }
 
 export async function listScanRuns(db: D1Database, limit = 15): Promise<ScanRun[]> {

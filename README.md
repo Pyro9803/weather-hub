@@ -7,12 +7,12 @@ A full-stack weather, air quality (US AQI / PM2.5), river discharge, and natural
 🌐 **Live:** https://weather-hub.nhatminhhoang08092003.workers.dev
 
 ## Architecture (Cloudflare Free Stack)
-- **Workers + Workers Static Assets (`weather-hub`):** Interactive dashboard (Leaflet map, live city cards with 3-day forecasts, global city search via Open-Meteo Geocoding, custom per-city thresholds) and REST API.
+- **Workers + Workers Static Assets (`weather-hub`):** Minimal interactive dashboard (Leaflet map, expert weather brief, live city cards with rain probability/UV/3-day forecasts, global city search via Open-Meteo Geocoding, custom per-city thresholds) and REST API. Heavy chart/map JavaScript is loaded lazily and the UI has no CSS framework dependency.
 - **Cron Triggers (`*/30 * * * *`):** Automatically schedules a background scan every 30 minutes.
 - **Cloudflare Workflows (`weather-hub-workflow`):** Durable multi-step ingestion pipeline with automatic retries:
-  1. Fetches weather, air quality, and river discharge from **Open-Meteo** for all enabled locations.
+  1. Fetches weather, air quality, and river discharge from **Open-Meteo** for all enabled locations using multi-coordinate batch requests (3 external calls per scan instead of 3 per city, with per-city fallback).
   2. Fetches global & regional natural-hazard advisories from **GDACS**, **USGS**, and **NCHMF** (streamed with `HTMLRewriter`).
-  3. Deduplicates and persists events in **D1 (`weather-hub-db`)**.
+  3. Deduplicates and persists events in **D1 (`weather-hub-db`)** with batched inserts; overlapping cron/manual scans are skipped while a recent run is active.
   4. Translates and summarizes new advisories with actionable safety guidance using **Workers AI** (`@cf/meta/llama-3.1-8b-instruct-fast`, fallback `@cf/google/gemma-4-26b-a4b-it`).
   5. Dispatches formatted notifications via **Telegram Bot** when events meet your severity threshold.
 
